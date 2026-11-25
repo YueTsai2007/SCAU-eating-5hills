@@ -1,0 +1,32 @@
+{
+  "pages": [
+    "pages/halls/halls",
+    "pages/shop/shop",
+    "pages/cart/cart",
+    "pages/stats/stats",
+    "pages/shops/shops",
+    "pages/profile/profile"
+  ],
+  "window": {
+    "backgroundTextStyle": "light",
+    "navigationBarBackgroundColor": "#F6F8F5",
+    "navigationBarTitleText": "华农食堂",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#F6F8F5"
+  },
+  "tabBar": {
+    "custom": true,
+    "color": "#7C867E",
+    "selectedColor": "#31845D",
+    "backgroundColor": "#ffffff",
+    "borderStyle": "white",
+    "list": [
+      { "pagePath": "pages/halls/halls", "text": "食堂" },
+      { "pagePath": "pages/cart/cart", "text": "清单" },
+      { "pagePath": "pages/stats/stats", "text": "统计" },
+      { "pagePath": "pages/profile/profile", "text": "我的" }
+    ]
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json"
+}

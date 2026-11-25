@@ -1,0 +1,30 @@
+<view class="page">
+  <view class="main-head">
+    <view class="grow">
+      <view class="hall-name">{{hallName}}</view>
+      <view class="muted">{{shops.length}} 家店铺</view>
+    </view>
+  </view>
+
+  <view
+    class="shop-card"
+    wx:for="{{shops}}"
+    wx:key="id"
+    data-id="{{item.id}}"
+    data-name="{{item.name}}"
+    bindtap="openShop"
+  >
+    <image wx:if="{{item.image}}" class="menu-img thumb" src="{{item.image}}" mode="aspectFill" />
+    <view wx:else class="menu-img thumb shop-emoji">🍲</view>
+    <view class="grow info">
+      <view class="shop-name">{{item.name}}</view>
+      <view class="shop-desc">{{item.description || '欢迎选购 · ' + item.dishCount + ' 款菜品'}}</view>
+      <view class="shop-meta">{{item.dishCount}} 款菜品 · 进入菜单 ›</view>
+    </view>
+  </view>
+
+  <view wx:if="{{!shops.length}}" class="empty-card">
+    <view class="empty-emoji">🥬</view>
+    <view class="empty-title">这里还没有店铺</view>
+  </view>
+</view>

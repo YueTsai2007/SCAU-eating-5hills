@@ -1,0 +1,137 @@
+<view class="menu-page">
+  <!-- 假导航栏：样式与系统导航栏一致，但无返回箭头 -->
+  <view class="fake-nav" style="padding-top: {{statusBarHeight}}px;">
+    <view class="fake-nav-title">{{shopName}}</view>
+  </view>
+
+  <!-- 顶栏：返回 + 店铺信息 + 添加菜品 -->
+  <view class="topbar">
+    <view class="back" bindtap="goBack">‹</view>
+    <view class="grow">
+      <view class="topbar-name">{{shopName}}</view>
+      <view class="topbar-sub">{{floorText ? floorText + ' · ' : ''}}{{shopDescription || '店铺菜单'}}</view>
+    </view>
+    <view class="link" bindtap="toggleForm">＋ 菜品</view>
+  </view>
+
+  <!-- 店铺醒目备注 -->
+  <view wx:if="{{notice}}" class="shop-notice">
+    <view class="notice-ico">📢</view>
+    <view class="notice-txt">{{notice}}</view>
+  </view>
+
+  <!-- 分类胶囊（自动换行，无需横向滚动） -->
+  <view class="cat-wrap">
+    <view
+      wx:for="{{categories}}"
+      wx:key="*this"
+      class="chip {{category === item ? 'on' : ''}}"
+      data-category="{{item}}"
+      bindtap="setCategory"
+    >{{item}}</view>
+  </view>
+
+  <!-- 店铺图片横幅 -->
+  <view wx:if="{{shopImage}}" class="shop-banner">
+    <image class="shop-banner-img" src="{{shopImage}}" mode="aspectFill" />
+  </view>
+
+  <!-- 菜品列表 -->
+  <scroll-view class="dish-list" scroll-y enhanced show-scrollbar="{{false}}" scroll-into-view="{{scrollInto}}" scroll-with-animation>
+    <view
+      class="dish-row"
+      wx:for="{{groups}}"
+      wx:for-item="group"
+      wx:for-index="gIndex"
+      wx:key="category"
+    >
+      <view class="cat-title" wx:if="{{category === '全部'}}">{{group.category}}</view>
+      <view
+        class="dish-card"
+        wx:for="{{group.dishes}}"
+        wx:key="id"
+        id="dish{{item.id}}"
+        data-id="{{item.id}}"
+        bindtap="openDish"
+      >
+        <image wx:if="{{item.image}}" class="menu-img dish-img" src="{{item.image}}" mode="aspectFill" />
+        <view wx:else class="menu-img dish-img dish-emoji">🍱</view>
+        <view class="grow dish-info">
+          <view class="dish-name">{{item.name}}</view>
+          <view class="dish-desc">{{item.description || group.category}}</view>
+          <view class="dish-price">{{item.priceText}}</view>
+          <view wx:if="{{item.inCart}}" class="dish-incart">已选 {{item.inCart}}</view>
+        </view>
+        <button class="add-btn" size="mini"
+          data-id="{{item.id}}" catchtap="quickAdd">＋</button>
+      </view>
+    </view>
+
+    <view wx:if="{{!groups.length}}" class="empty-card">
+      <view class="empty-emoji">🥬</view>
+      <view class="empty-title">还没有菜品</view>
+      <view class="empty-sub">添加菜名、分类、价格和图片</view>
+      <button class="btn btn-primary empty-btn" bindtap="toggleForm">＋ 添加菜品</button>
+    </view>
+
+    <button wx:if="{{groups.length}}" class="btn btn-ghost add-more" bindtap="toggleForm">＋ 添加菜品</button>
+    <view class="tail-space"></view>
+  </scroll-view>
+
+  <!-- 添加菜品弹窗 -->
+  <view wx:if="{{showForm}}" class="mask" bindtap="closeForm">
+    <view class="modal" catchtap="noop">
+      <view class="modal-title">添加菜品</view>
+      <view class="field-label">菜品名称</view>
+      <input class="input" value="{{form.name}}" data-field="name" bindinput="onFormInput" placeholder="例如：招牌鸡腿饭" />
+      <view class="field-label">分类</view>
+      <input class="input" value="{{form.category}}" data-field="category" bindinput="onFormInput" placeholder="例如：推荐 / 主食 / 饮品" />
+      <view class="field-label">介绍（可选）</view>
+      <textarea class="textarea" value="{{form.description}}" data-field="description" bindinput="onFormInput"
+        placeholder="口味、分量等" maxlength="200" auto-height />
+      <view class="field-label">价格（元）</view>
+      <input class="input" type="digit" value="{{form.priceYuan}}" data-field="priceYuan" bindinput="onFormInput" placeholder="例如 18.5" />
+      <view class="field-label">菜品图片（可选）</view>
+      <view class="row">
+        <view class="menu-img dish-img dish-emoji">🍱</view>
+        <view class="grow"></view>
+      </view>
+      <view class="divider" style="margin: 24rpx 0;"></view>
+      <view class="row">
+        <button class="btn btn-ghost grow" bindtap="closeForm">取消</button>
+        <view class="gap"></view>
+        <button class="btn btn-primary grow" bindtap="saveDish">保存</button>
+      </view>
+    </view>
+  </view>
+
+  <!-- 菜品详情 / 加购弹窗 -->
+  <view wx:if="{{modal}}" class="mask" bindtap="closeModal">
+    <view class="modal" catchtap="noop">
+      <view class="modal-title">{{modal.name}}</view>
+      <block wx:if="{{modal.sizes}}">
+        <view class="field-label">规格</view>
+        <view class="row" style="flex-wrap: wrap;">
+          <view
+            wx:for="{{modal.sizes}}"
+            wx:key="name"
+            class="chip {{modal.size === item.name ? 'on' : ''}}"
+            data-size="{{item.name}}"
+            bindtap="tapSize"
+          >{{item.name}} {{item.priceText}}</view>
+        </view>
+      </block>
+      <view class="field-label" style="margin-top: 28rpx;">数量</view>
+      <view class="stepper">
+        <button class="stepper-btn" bindtap="modalMinus">−</button>
+        <view class="stepper-num">{{modal.quantity}}</view>
+        <button class="stepper-btn plus" bindtap="modalPlus">＋</button>
+      </view>
+      <view class="row" style="margin-top: 32rpx;">
+        <button class="btn btn-ghost grow" bindtap="closeModal">返回</button>
+        <view class="gap"></view>
+        <button class="btn btn-primary grow" bindtap="confirmAdd">存入清单</button>
+      </view>
+    </view>
+  </view>
+</view>
