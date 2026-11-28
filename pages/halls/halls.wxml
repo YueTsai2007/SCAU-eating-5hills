@@ -1,4 +1,10 @@
 <view class="home">
+  <!-- 菜品搜索入口：跳转到独立搜索页，返回手势可回首页 -->
+  <view class="search-bar" bindtap="goSearch">
+    <text class="search-ico">🔍</text>
+    <text class="search-ph-txt">想吃啥？搜菜名，比如 猪脚饭</text>
+  </view>
+
   <!-- 问候语 -->
   <view class="greet">
     <view class="greet-title">今天想吃点什么？</view>

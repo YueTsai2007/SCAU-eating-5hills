@@ -115,6 +115,12 @@ Page({
     });
   },
 
+  /* ----- 菜品搜索：跳转独立搜索页 ----- */
+
+  goSearch() {
+    wx.navigateTo({ url: '/pages/search/search' });
+  },
+
   /* ----- 食堂侧栏 ----- */
 
   selectHall(e) {
@@ -257,7 +263,7 @@ Page({
     this.setData({ 'rnd.show': false });
     wx.navigateTo({
       url: '/pages/shop/shop?shopId=' + r.shopId + '&name=' + encodeURIComponent(r.shopName) +
-        '&floor=0&dish=' + (r.dishId || 0)
+        '&floor=0&dish=' + (r.dishId || 0) + '&hl=1'
     });
   },
 

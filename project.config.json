@@ -1,5 +1,6 @@
 {
   "compileType": "miniprogram",
+  "cloudfunctionRoot": "cloudfunctions/",
   "libVersion": "3.8.0",
   "appid": "wx1e9e707f72208745",
   "projectname": "huanong-canteen-miniprogram",

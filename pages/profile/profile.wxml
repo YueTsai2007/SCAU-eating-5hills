@@ -22,5 +22,18 @@
     <view class="muted" style="margin-top: 16rpx;">
       去食堂前先逛逛各食堂菜单，把想吃的存进清单，到了食堂照着吃。
     </view>
+    <view class="author-vote" wx:if="{{authorLikes}}">
+      <view class="author-title">给作者点个赞</view>
+      <view class="author-btns">
+        <view class="author-btn {{authorLikes.my === 1 ? 'on up' : ''}}" data-v="1" bindtap="tapAuthorVote">
+          <image class="author-ico" src="{{authorLikes.my === 1 ? voteIcons.upOn : voteIcons.up}}" mode="aspectFit"/>
+          <text>{{authorLikes.up || 0}}</text>
+        </view>
+        <view class="author-btn {{authorLikes.my === -1 ? 'on down' : ''}}" data-v="-1" bindtap="tapAuthorVote">
+          <image class="author-ico" src="{{authorLikes.my === -1 ? voteIcons.downOn : voteIcons.down}}" mode="aspectFit"/>
+          <text>{{authorLikes.down || 0}}</text>
+        </view>
+      </view>
+    </view>
   </view>
 </view>

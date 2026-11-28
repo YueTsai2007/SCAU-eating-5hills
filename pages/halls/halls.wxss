@@ -10,6 +10,31 @@ page {
   overflow: hidden;
 }
 
+/* 菜品搜索入口（点击跳转独立搜索页） */
+.search-bar {
+  display: flex;
+  align-items: center;
+  margin: 20rpx 30rpx 0;
+  padding: 0 24rpx;
+  height: 76rpx;
+  background: #ffffff;
+  border-radius: 999rpx;
+  box-shadow: 0 2rpx 10rpx rgba(32, 39, 32, 0.05);
+  flex-shrink: 0;
+}
+
+.search-ico {
+  font-size: 28rpx;
+  margin-right: 14rpx;
+}
+
+.search-ph-txt {
+  flex: 1;
+  min-width: 0;
+  font-size: 27rpx;
+  color: #A8B0A8;
+}
+
 /* 问候语 */
 .greet {
   padding: 20rpx 36rpx 8rpx;

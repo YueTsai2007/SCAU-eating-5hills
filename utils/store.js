@@ -62,6 +62,7 @@ function applySeedData(d) {
     id: s.id, hallId: s.hallId, name: s.name,
     description: s.description || '', imageId: s.imageId || null,
     notice: s.notice || '',
+    toppings: Array.isArray(s.toppings) ? s.toppings : null,
     floor: typeof s.floor === 'number' && s.floor > 0 ? s.floor : 1
   }));
   d.dishes = dishes.map((x) => ({
@@ -214,16 +215,38 @@ function changeCartQuantity(dishId, note, delta, sizeName) {
   const prev = idx >= 0 ? d.cart[idx] : null;
   const shop = dish ? d.shops.find((s) => s.id === dish.shopId) : null;
   const sizeObj = dish && Array.isArray(dish.sizes) ? dish.sizes.find((s) => s.name === size) : null;
-  d.cart[idx >= 0 ? idx : d.cart.length] = {
+  const basePrice = sizeObj ? sizeObj.price : (dish ? dish.price : (prev ? prev.price : 0));
+  /* 小料（奶茶式加料）：note 里「加XX」按店铺 toppings 定价累加 */
+  const noteStr = note || '';
+  const toppingSum = shop && Array.isArray(shop.toppings)
+    ? shop.toppings.reduce((s, t) => s + (noteStr.indexOf('加' + t.name) >= 0 ? (t.price || 0) : 0), 0)
+    : 0;
+  const price = basePrice + toppingSum;
+  const line = {
     dishId,
     shopId: dish ? dish.shopId : (prev ? prev.shopId : 0),
     shopName: shop ? shop.name : (prev ? prev.shopName : ''),
     dishName: dish ? dish.name : (prev ? prev.dishName : ''),
-    price: sizeObj ? sizeObj.price : (dish ? dish.price : (prev ? prev.price : 0)),
+    price,
     quantity,
     note: note || '',
     size
   };
+  // 更新已有行时保留「已吃」勾选状态，避免重新勾选造成统计重复
+  if (prev && prev.done) line.done = true;
+  d.cart[idx >= 0 ? idx : d.cart.length] = line;
+  if (prev && prev.done) {
+    // 已勾选状态下数量变化：同步更新对应那条未评分记录的金额
+    const logs = loadEatLogs();
+    for (let i = logs.length - 1; i >= 0; i--) {
+      const x = logs[i];
+      if (x.dishId === dishId && (x.note || '') === (note || '') && (x.size || '') === size && !x.rating) {
+        x.priceCents = price * quantity;
+        break;
+      }
+    }
+    wx.setStorageSync(EATLOG_KEY, logs);
+  }
   save(d);
 }
 
@@ -383,12 +406,15 @@ function exportSeed() {
     shops: d.shops.map((s) => ({
       id: s.id, hallId: s.hallId, name: s.name,
       description: s.description || '', imageId: null,
+      toppings: Array.isArray(s.toppings) ? s.toppings : null,
       floor: typeof s.floor === 'number' && s.floor > 0 ? s.floor : 1
     })),
     dishes: d.dishes.map((x) => ({
       id: x.id, shopId: x.shopId, name: x.name,
       category: x.category || '推荐', description: x.description || '',
-      price: x.price, imageId: null
+      price: x.price,
+      sizes: Array.isArray(x.sizes) ? x.sizes : null,
+      imageId: null
     }))
   };
 }

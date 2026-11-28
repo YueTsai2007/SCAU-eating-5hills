@@ -1,14 +1,18 @@
 /**
  * 全局配置。
  *
- * API_BASE：云端 API 地址。
- *  - 开发期可暂时指向旧 Sites 域名（配合开发者工具"不校验合法域名"）
- *  - 正式使用请部署 cloud-api-worker 后替换为自己的 Worker 域名，
- *    并在小程序后台「开发设置 → 服务器域名 → request 合法域名」中登记。
- * SITE_GATE_TOKEN：仅旧 Sites 访客门禁需要；使用自建 Worker 时留空。
+ * CLOUD_ENV：微信云开发环境 ID（开通云开发后在「云开发控制台 → 设置」里复制）。
+ *  - 点赞/点踩走云函数（likes），云函数不需要配 request 合法域名，真机直接可用。
+ *  - 留空 = 使用默认环境。
+ * API_BASE：Cloudflare Worker 地址（备用通道）。
+ *  - 2026-11-28 已部署：https://huanongcanteen-api.huanongcanteen.workers.dev
+ *  - ⚠️ workers.dev 在国内被 DNS 污染/SNI 阻断，真机不可达；仅开发者工具挂代理可测。
+ *  - R2 图片桶暂未开通；如需图片上传可用云开发的云存储替代，无需域名。
+ * SITE_GATE_TOKEN：仅旧 Sites 访客门禁需要；留空。
  */
 module.exports = {
-  API_BASE: 'https://huanong-canteen-api.martiansztu2007.chatgpt.site',
+  CLOUD_ENV: 'cloud1-d6gso45dq416abc1a',
+  API_BASE: 'https://huanongcanteen-api.huanongcanteen.workers.dev',
   SITE_GATE_TOKEN: '',
-  VERSION: '0.1.0'
+  VERSION: '1.0.0'
 };

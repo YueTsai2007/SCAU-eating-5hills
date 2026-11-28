@@ -40,3 +40,59 @@
 .gap-v {
   height: 20rpx;
 }
+
+/* 作者点赞：一句话居中 + 两个大按钮左右分布 */
+.author-vote {
+  margin-top: 28rpx;
+  padding-top: 28rpx;
+  border-top: 2rpx solid #eceff0;
+}
+.author-title {
+  text-align: center;
+  font-size: 30rpx;
+  color: #2C3A33;
+  font-weight: 700;
+}
+.author-btns {
+  display: flex;
+  justify-content: space-between;
+  gap: 24rpx;
+  margin-top: 24rpx;
+}
+.author-btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12rpx;
+  padding: 20rpx 0;
+  border-radius: 999rpx;
+  background: #f4f7f5;
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #6b7570;
+  transition: color 0.2s, background 0.2s;
+}
+.author-btn:active {
+  transform: scale(0.94);
+}
+.author-btn.up.on {
+  color: #176342;
+  background: linear-gradient(135deg, #e0f2e8, #c9e7d7);
+  animation: votePop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.author-btn.down.on {
+  color: #a8402f;
+  background: linear-gradient(135deg, #fae8e4, #f3d3cd);
+  animation: votePop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes votePop {
+  0% { transform: scale(0.8); }
+  60% { transform: scale(1.12); }
+  100% { transform: scale(1); }
+}
+.author-ico {
+  width: 44rpx;
+  height: 44rpx;
+  flex-shrink: 0;
+}

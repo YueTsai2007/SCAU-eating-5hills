@@ -1,6 +1,7 @@
 const api = require('./utils/api');
 const sync = require('./utils/sync');
 const store = require('./utils/store');
+const config = require('./config');
 
 App({
   globalData: {
@@ -12,6 +13,10 @@ App({
   _syncing: false,
 
   onLaunch() {
+    /* 云开发初始化：点赞/点踩（likes 云函数）依赖此调用，必须在任何 callFunction 之前 */
+    if (wx.cloud) {
+      wx.cloud.init({ env: config.CLOUD_ENV, traceUser: true });
+    }
     store.init();
     wx.showShareMenu({ menus: ['shareAppMessage', 'shareTimeline'] });
     sync.onStatus((payload) => this.setStatus(payload));

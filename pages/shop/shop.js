@@ -2,9 +2,12 @@ const store = require('../../utils/store');
 const sync = require('../../utils/sync');
 const imagesUtil = require('../../utils/images');
 const format = require('../../utils/format');
+const likes = require('../../utils/likes');
+const voteIcons = require('../../utils/vote-icons');
 
 Page({
   data: {
+    voteIcons: voteIcons,
     shopId: 0,
     shopName: '',
     shopDescription: '',
@@ -14,6 +17,9 @@ Page({
     categories: ['全部'],
     groups: [],
     notice: '',
+    shopLikes: null,
+    scrollInto: '',
+    scrollTop: 0,
     showForm: false,
     form: { name: '', category: '', description: '', priceYuan: '', imagePath: '' },
     modal: null
@@ -34,8 +40,11 @@ Page({
     const shopName = decodeURIComponent(query.name || '店铺');
     const floor = Number(query.floor) || 0;
     this.setData({ shopId, shopName, floorId: floor, floorText: floor ? floor + '楼' : '' });
-    /* 随机跳转：定位到指定菜品 */
+    /* 定位跳转：dish 参数，只滚动定位 + 高亮加深，不弹加购弹窗 */
     this._jumpDishId = Number(query.dish) || 0;
+    /* 点赞数据：target -> {up, down, my}，页面内缓存，投票后本地即时更新 */
+    this._likesData = {};
+    this._likesLoaded = false;
     /* 自定义导航：假导航栏需避开状态栏 */
     const win = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
     this.setData({ statusBarHeight: win.statusBarHeight || 20 });
@@ -46,8 +55,15 @@ Page({
     this._unsub = getApp().subscribe(() => this.refresh());
   },
 
-  onHide() { this.unsubscribe(); },
-  onUnload() { this.unsubscribe(); },
+  onHide() { this.unsubscribe(); this.stopScroll(); likes.flushNow(); },
+  onUnload() { this.unsubscribe(); this.stopScroll(); likes.flushNow(); },
+
+  stopScroll() {
+    if (this._scrollTimer) {
+      clearInterval(this._scrollTimer);
+      this._scrollTimer = null;
+    }
+  },
 
   noop() {},
 
@@ -59,11 +75,14 @@ Page({
   },
 
   refresh() {
+    /* 定位跳转：本次渲染完成后用系统平滑滚动定位 + CSS 高亮渐隐 */
+    const jumpId = this._jumpDishId;
+    if (jumpId) this._jumpDishId = 0;
     const d = store.load();
     const shop = d.shops.find((s) => s.id === this.data.shopId);
     const sorted = d.dishes
       .filter((x) => x.shopId === this.data.shopId)
-      .sort((a, b) => b.id - a.id);
+      .sort((a, b) => a.id - b.id);
     const groups = [];
     sorted.forEach((x) => {
       const cat = x.category || '推荐';
@@ -83,13 +102,22 @@ Page({
         price: x.price,
         priceText: sizes && sizes.length > 1
           ? sizes.map((s) => format.yuan(s.price)).join(' / ')
-          : format.yuan(x.price),
+          : (x.price ? format.yuan(x.price) : '时价'),
         sizes,
         imageId: x.imageId,
         image: store.localImage('dishes', x.id),
-        inCart
+        inCart,
+        likes: this._likesData['d:' + x.id] || null
       });
     });
+
+    /* 分类排序：加料/小料/配菜/饮料类沉底，其余保持价目表出现顺序（显式稳定排序） */
+    const TAIL_RE = /(加料|小料|配菜|加购|佐料|蘸料|饮料|饮品)/;
+    groups.forEach((g, i) => { g._order = i; });
+    groups.sort((a, b) =>
+      ((TAIL_RE.test(a.category) ? 1 : 0) - (TAIL_RE.test(b.category) ? 1 : 0)) ||
+      (a._order - b._order));
+    groups.forEach((g) => { delete g._order; });
 
     const categories = ['全部'].concat(groups.map((g) => g.category));
     let category = this.data.category;
@@ -104,7 +132,21 @@ Page({
       notice: shop ? (shop.notice || '') : '',
       categories,
       category,
-      groups: visible
+      groups: visible,
+      shopLikes: this._likesData['s:' + this.data.shopId] || null
+    }, () => {
+      if (!this._likesLoaded) {
+        this._likesLoaded = true;
+        this.loadLikes();
+      }
+      if (jumpId && this.findDish(jumpId)) {
+        this.data.groups.forEach((g, gi) => {
+          g.dishes.forEach((x, di) => {
+            if (x.id === jumpId) this.setData({ ['groups[' + gi + '].dishes[' + di + '].flash']: true });
+          });
+        });
+        this.scrollToDish(jumpId);
+      }
     });
     if (shop && shop.imageId && !this.data.shopImage) {
       imagesUtil.resolve('shops', shop).then((p) => {
@@ -120,16 +162,90 @@ Page({
         }
       });
     });
+  },
 
-    /* 随机跳转：滚动到指定菜品并弹出加购弹窗 */
-    if (this._jumpDishId) {
-      const id = this._jumpDishId;
-      this._jumpDishId = 0;
-      if (this.findDish(id)) {
-        this.setData({ scrollInto: 'dish' + id });
-        this.openDish({ currentTarget: { dataset: { id: String(id) } } });
-      }
-    }
+  /* ----- 点赞/点踩（一票制，匿名设备 ID，每日聚合缓存） ----- */
+
+  loadLikes() {
+    const targets = ['s:' + this.data.shopId];
+    this.data.groups.forEach((g) => {
+      g.dishes.forEach((x) => targets.push('d:' + x.id));
+    });
+    Promise.all(targets.map((t) => likes.get(t).then((v) => [t, v]))).then((pairs) => {
+      pairs.forEach(([t, v]) => { this._likesData[t] = v; });
+      this.applyLikes();
+    });
+  },
+
+  applyLikes() {
+    const patch = { shopLikes: this._likesData['s:' + this.data.shopId] || null };
+    this.data.groups.forEach((g, gi) => {
+      g.dishes.forEach((x, di) => {
+        const l = this._likesData['d:' + x.id];
+        if (l) patch['groups[' + gi + '].dishes[' + di + '].likes'] = l;
+      });
+    });
+    this.setData(patch);
+  },
+
+  castVote(target, value, apply) {
+    const cur = this._likesData[target];
+    /* 再点一次同向 = 取消；反向 = 改票 */
+    const next = likes.vote(target, cur && cur.my === value ? 0 : value);
+    this._likesData[target] = next;
+    apply(next);
+  },
+
+  tapShopVote(e) {
+    const v = Number(e.currentTarget.dataset.v);
+    this.castVote('s:' + this.data.shopId, v, (next) => this.setData({ shopLikes: next }));
+  },
+
+  tapDishVote(e) {
+    const id = Number(e.currentTarget.dataset.id);
+    const v = Number(e.currentTarget.dataset.v);
+    this.castVote('d:' + id, v, (next) => {
+      this.data.groups.forEach((g, gi) => {
+        g.dishes.forEach((x, di) => {
+          if (x.id === id) this.setData({ ['groups[' + gi + '].dishes[' + di + '].likes']: next });
+        });
+      });
+    });
+  },
+
+  /* 缓缓滚到目标菜：easeInOut，时长随距离伸缩，只此一条动画 */
+  scrollToDish(id) {
+    const q = wx.createSelectorQuery();
+    q.select('.dish-list').fields({ rect: true, scrollOffset: true });
+    q.select('#dish' + id).boundingClientRect();
+    q.exec((res) => {
+      if (!res || !res[0] || !res[1]) return;
+      const list = res[0];
+      const dish = res[1];
+      const start = list.scrollTop || 0;
+      /* 落点：目标菜停在列表可视区正中间；高度取不到时退化为贴顶，绝不让 NaN 进入 scroll-top */
+      let listH = list.height;
+      if (listH == null || isNaN(listH)) listH = (list.bottom || 0) - (list.top || 0);
+      let dishH = dish.height;
+      if (dishH == null || isNaN(dishH)) dishH = (dish.bottom || 0) - (dish.top || 0);
+      const center = (listH > 0 && dishH > 0 && !isNaN(listH) && !isNaN(dishH))
+        ? (listH - dishH) / 2 : 0;
+      const target = Math.max(0, start + (dish.top - list.top) - center);
+      const dist = Math.abs(target - start);
+      const dur = Math.min(1667, Math.max(750, dist)); /* 1.2x 提速：原 min(2000, max(900, dist*1.2)) ÷ 1.2 */
+      const t0 = Date.now();
+      if (this._scrollTimer) clearInterval(this._scrollTimer);
+      /* 32ms 一步（30fps）：跨线程 setData 次数减半，真机不掉帧；不取整，减速末端也不跳像素 */
+      this._scrollTimer = setInterval(() => {
+        const p = Math.min(1, (Date.now() - t0) / dur);
+        const e = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+        this.setData({ scrollTop: Math.round((start + (target - start) * e) * 10) / 10 });
+        if (p >= 1) {
+          clearInterval(this._scrollTimer);
+          this._scrollTimer = null;
+        }
+      }, 32);
+    });
   },
 
   /* ----- 分类筛选 ----- */
@@ -149,17 +265,35 @@ Page({
     const id = Number(e.currentTarget.dataset.id);
     const dish = this.findDish(id);
     if (!dish) return;
+    const d = store.load();
+    const shop = d.shops.find((s) => s.id === this.data.shopId);
+    const rawToppings = shop && Array.isArray(shop.toppings) ? shop.toppings : [];
     const sizes = dish.sizes
       ? dish.sizes.map((s) => ({ name: s.name, price: s.price, priceText: format.yuan(s.price) }))
       : null;
+    const base = sizes ? sizes[0].price : dish.price;
     this.setData({
       modal: {
         id, name: dish.name, quantity: 1,
         sizes,
         size: sizes ? sizes[0].name : '',
-        price: sizes ? sizes[0].price : dish.price
+        price: base,
+        basePrice: base,
+        priceText: format.yuan(base),
+        toppings: rawToppings.map((t) => ({ name: t.name, price: t.price, priceText: format.yuan(t.price), on: false }))
       }
     });
+  },
+
+  /* 小料多选（奶茶式）：切换勾选并实时更新合计价 */
+  tapTopping(e) {
+    const name = e.currentTarget.dataset.name;
+    const m = this.data.modal;
+    if (!m || !m.toppings) return;
+    const toppings = m.toppings.map((t) => (t.name === name ? Object.assign({}, t, { on: !t.on }) : t));
+    const sum = toppings.reduce((s, t) => s + (t.on ? t.price : 0), 0);
+    const price = m.basePrice + sum;
+    this.setData({ 'modal.toppings': toppings, 'modal.price': price, 'modal.priceText': format.yuan(price) });
   },
 
   findDish(id) {
@@ -185,14 +319,24 @@ Page({
     const name = e.currentTarget.dataset.size;
     const s = (this.data.modal.sizes || []).find((x) => x.name === name);
     if (!s) return;
-    this.setData({ 'modal.size': name, 'modal.price': s.price });
+    const sum = (this.data.modal.toppings || []).reduce((acc, t) => acc + (t.on ? t.price : 0), 0);
+    const price = s.price + sum;
+    this.setData({
+      'modal.size': name,
+      'modal.basePrice': s.price,
+      'modal.price': price,
+      'modal.priceText': format.yuan(price)
+    });
   },
 
   confirmAdd() {
     const m = this.data.modal;
     if (!m) return;
+    /* 勾选的小料编码进 note：「加牛蹄+加面筋」，购物车/清单/统计沿用现有链路显示 */
+    const picked = (m.toppings || []).filter((t) => t.on).map((t) => t.name);
+    const note = picked.length ? picked.map((n) => '加' + n).join('+') : '';
     sync.markLocalChange();
-    store.changeCartQuantity(m.id, '', m.quantity, m.size || '');
+    store.changeCartQuantity(m.id, note, m.quantity, m.size || '');
     this.setData({ modal: null });
     this.refresh();
     sync.scheduleSync();

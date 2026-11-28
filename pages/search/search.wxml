@@ -1,0 +1,72 @@
+<view class="page">
+  <!-- 自定义导航栏：占住状态栏高度 -->
+  <view style="height: {{statusBarHeight}}px"></view>
+
+  <!-- 搜索框：进入页面自动聚焦 -->
+  <view class="search-bar">
+    <text class="search-ico">🔍</text>
+    <input
+      class="search-input"
+      focus="{{focus}}"
+      placeholder="想吃啥？搜菜名，比如 猪脚饭"
+      placeholder-class="search-ph"
+      value="{{kw}}"
+      confirm-type="search"
+      bindinput="onSearch"
+    />
+    <view wx:if="{{kw}}" class="search-clear" bindtap="clearSearch">✕</view>
+  </view>
+
+  <scroll-view wx:if="{{kw}}" class="search-body" style="top: {{bodyTop}}px" scroll-y enhanced show-scrollbar="{{false}}" bindscrolltolower="loadMoreResults">
+
+    <!-- 第一步：有命中的食堂列表 -->
+    <block wx:if="{{searchStep === 'halls'}}">
+      <view class="search-count">共 {{total}} 个结果 · 分布在 {{searchHalls.length}} 个食堂，点进去挑</view>
+      <view
+        class="result-card"
+        wx:for="{{searchHalls}}"
+        wx:key="hallId"
+        data-hall-id="{{item.hallId}}"
+        bindtap="tapSearchHall"
+      >
+        <view class="grow">
+          <view class="result-name">{{item.hallName}}</view>
+          <view class="result-meta">{{item.shopCount}} 家店铺有你想吃的</view>
+        </view>
+        <view class="hall-count">{{item.count}} 道 ›</view>
+      </view>
+      <view wx:if="{{!searchHalls.length}}" class="empty-card">
+        <view class="empty-emoji">🔍</view>
+        <view class="empty-title">没找到「{{kw}}」，换个说法试试</view>
+      </view>
+    </block>
+
+    <!-- 第二步：该食堂下命中的菜品 -->
+    <block wx:else>
+      <view class="search-back" bindtap="backToSearchHalls">‹ 返回食堂列表</view>
+      <view class="search-count">{{selHallName}} · 共 {{total}} 个结果</view>
+      <view
+        class="result-card"
+        wx:for="{{results}}"
+        wx:key="key"
+        data-shop-id="{{item.shopId}}"
+        data-shop-name="{{item.shopName}}"
+        data-dish-id="{{item.dishId}}"
+        bindtap="openResult"
+      >
+        <view class="grow">
+          <view class="result-name">{{item.name}}</view>
+          <view class="result-meta">{{item.where}}<text wx:if="{{item.shopName}}"> · {{item.shopName}}</text></view>
+        </view>
+        <view class="result-price" wx:if="{{item.priceText}}">{{item.priceText}}</view>
+      </view>
+    </block>
+    <view class="tail-space"></view>
+  </scroll-view>
+
+  <!-- 还没输入关键字 -->
+  <view wx:else class="empty-card idle">
+    <view class="empty-emoji">🔍</view>
+    <view class="empty-title">输入菜名，帮你找到它在哪家窗口</view>
+  </view>
+</view>

@@ -1,0 +1,133 @@
+page {
+  height: 100%;
+}
+
+.page {
+  position: relative;
+  height: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+/* 搜索框 */
+.search-bar {
+  display: flex;
+  align-items: center;
+  margin: 20rpx 30rpx 0;
+  padding: 0 24rpx;
+  height: 76rpx;
+  background: #ffffff;
+  border-radius: 999rpx;
+  box-shadow: 0 2rpx 10rpx rgba(32, 39, 32, 0.05);
+  flex-shrink: 0;
+}
+
+.search-ico {
+  font-size: 28rpx;
+  margin-right: 14rpx;
+}
+
+.search-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  font-size: 27rpx;
+  color: #202720;
+}
+
+.search-ph {
+  color: #A8B0A8;
+}
+
+.search-clear {
+  flex-shrink: 0;
+  width: 52rpx;
+  height: 52rpx;
+  line-height: 52rpx;
+  text-align: center;
+  border-radius: 50%;
+  background: #E3E9E3;
+  color: #4A544E;
+  font-size: 30rpx;
+}
+
+/* 结果区：绝对定位，与原首页覆盖层同布局（top 由 JS 按状态栏高度动态计算） */
+.search-body {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: env(safe-area-inset-bottom);
+  box-sizing: border-box;
+  padding: 0 30rpx;
+}
+
+.idle {
+  margin: 80rpx 60rpx 0;
+}
+
+.search-count {
+  font-size: 22rpx;
+  color: #7C867E;
+  padding: 16rpx 8rpx 14rpx;
+}
+
+.search-back {
+  display: inline-flex;
+  align-items: center;
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #31845D;
+  background: #EAF4EE;
+  border-radius: 999rpx;
+  padding: 16rpx 28rpx;
+  margin: 16rpx 0 4rpx;
+}
+.search-back:active {
+  background: #d9eade;
+}
+
+.hall-count {
+  flex-shrink: 0;
+  margin-left: 20rpx;
+  font-size: 25rpx;
+  font-weight: 600;
+  color: #176342;
+  background: #E8F3EC;
+  border-radius: 999rpx;
+  padding: 10rpx 22rpx;
+}
+
+.result-card {
+  display: flex;
+  align-items: center;
+  background: #ffffff;
+  border-radius: 30rpx;
+  padding: 26rpx 28rpx;
+  margin-bottom: 18rpx;
+}
+
+.result-name {
+  font-size: 29rpx;
+  font-weight: 600;
+  color: #202720;
+  line-height: 1.4;
+  word-break: break-all;
+}
+
+.result-meta {
+  font-size: 23rpx;
+  color: #7C867E;
+  margin-top: 8rpx;
+}
+
+.result-price {
+  flex-shrink: 0;
+  margin-left: 20rpx;
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #176342;
+}
+
+.tail-space {
+  height: 30rpx;
+}

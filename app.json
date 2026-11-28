@@ -1,6 +1,7 @@
 {
   "pages": [
     "pages/halls/halls",
+    "pages/search/search",
     "pages/shop/shop",
     "pages/cart/cart",
     "pages/stats/stats",
