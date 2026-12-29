@@ -13,7 +13,10 @@ const COOLDOWN_MS = 90 * 60 * 1000;
 let _cloudInited = false;
 let _checking = null;
 
-function callCloud(data) {
+/* 完整菜单约 300KB，后台下载，弱网下给足时间 */
+const PAYLOAD_TIMEOUT_MS = 20000;
+
+function callCloud(data, timeout) {
   if (!_cloudInited && typeof wx !== 'undefined' && wx.cloud) {
     const opt = {};
     if (config.CLOUD_ENV) opt.env = config.CLOUD_ENV;
@@ -29,7 +32,7 @@ function callCloud(data) {
       if (!r || !r.ok) throw { errMsg: (r && r.error) || '云函数返回异常' };
       return r;
     }),
-    layout.CLOUD_TIMEOUT_MS
+    timeout || layout.CLOUD_TIMEOUT_MS
   );
 }
 
@@ -56,11 +59,13 @@ function checkForUpdate(opts) {
     .then((r) => {
       const remoteVersion = r.manifest && r.manifest.version;
       const current = store.menuInfo();
-      markChecked();
       if (!remoteVersion || remoteVersion <= current.version) {
+        markChecked();
         return { ok: true, applied: false, info: current };
       }
-      return callCloud({ action: 'payload' }).then((p) => {
+      return callCloud({ action: 'payload' }, PAYLOAD_TIMEOUT_MS).then((p) => {
+        /* 下载成功才进入冷却；失败时下次启动会重试 */
+        markChecked();
         const checked = validateMenu(p.menu);
         if (!checked.ok) return { ok: false, error: checked.error, info: store.menuInfo() };
         const applied = store.applyRemoteMenu(p.menu);

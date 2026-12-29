@@ -6,7 +6,7 @@ const prefsUtil = require('./prefs');
 
 const SPICY_RE = /辣|麻辣|香辣|麻辣烫|水煮|剁椒|泡椒|酸辣|香锅|冒菜/;
 const SOUP_RE = /汤粉|汤面|米粉|米线|拉面|牛肉面|云吞|馄饨|汤粉王|粉面/;
-const BREAKFAST_RE = /早餐|粥|包点|肠粉|豆浆|油条|包子|蒸饺|米粉/;
+const BREAKFAST_RE = /早餐|粥|包点|饼类|肠粉|拉肠|豆浆|油条|包子|蒸饺|米粉/;
 const NIGHT_RE = /夜宵|烧烤|烤串|炸串|烤鱼|小龙虾/;
 const DRINK_RE = /饮品|饮料|奶茶|果茶|甜品|糖水|双皮奶|果汁/;
 
@@ -37,7 +37,8 @@ function matchPriceBand(price, band) {
 
 function matchTag(dish, shop, tag, votes) {
   if (!tag) return true;
-  const text = textOf(dish, shop);
+  /* 不看店铺简介：简介写着「米粉 · 糖水」的店，不代表每道菜都是早餐或饮品 */
+  const text = textOf(dish, { name: shop && shop.name });
   const price = dishPrice(dish);
   if (tag === 'value') {
     const v = votes && votes['d:' + dish.id];

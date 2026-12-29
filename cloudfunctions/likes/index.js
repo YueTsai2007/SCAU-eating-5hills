@@ -28,6 +28,7 @@ const VOTES = 'votes';
 const COUNTS = 'vote_counts';
 const TARGET_RE = /^(s|d|a):[0-9a-zA-Z_-]{1,64}$/;
 const MAX_ITEMS = 50;
+const PARALLEL = 10;
 const PAGE = 1000; // 云函数端单次查询上限
 
 function fail(error) { return { ok: false, error }; }
@@ -142,8 +143,11 @@ async function vote(event) {
 
   const now = Date.now();
   const day = today();
-  for (const [target, value] of map) {
-    await applyOneVote(voter, target, value, now, day);
+  /* 目标互不相同，可以分组并行；逐条跑满 50 票会超过云函数默认时限，整批反复重试 */
+  const items = Array.from(map);
+  for (let i = 0; i < items.length; i += PARALLEL) {
+    await Promise.all(items.slice(i, i + PARALLEL)
+      .map(([target, value]) => applyOneVote(voter, target, value, now, day)));
   }
   return { ok: true };
 }
