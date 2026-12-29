@@ -1,0 +1,87 @@
+/**
+ * 云端菜单热更新：先拉版本清单，仅当 remote.version 更高时下载完整菜单。
+ * 失败时静默保留当前内置/已缓存菜单。
+ */
+const config = require('../config');
+const store = require('./store');
+const { validateMenu } = require('./menuSchema');
+
+const SYNC_KEY = 'hc_menu_sync';
+const COOLDOWN_MS = 90 * 60 * 1000;
+
+let _cloudInited = false;
+let _checking = null;
+
+function callCloud(data) {
+  if (!_cloudInited && typeof wx !== 'undefined' && wx.cloud) {
+    const opt = {};
+    if (config.CLOUD_ENV) opt.env = config.CLOUD_ENV;
+    wx.cloud.init(opt);
+    _cloudInited = true;
+  }
+  if (typeof wx === 'undefined' || !wx.cloud) {
+    return Promise.reject({ errMsg: '当前环境未开通云开发' });
+  }
+  return wx.cloud.callFunction({ name: 'menu', data }).then((res) => {
+    const r = res && res.result;
+    if (!r || !r.ok) throw { errMsg: (r && r.error) || '云函数返回异常' };
+    return r;
+  });
+}
+
+function lastCheck() {
+  try {
+    return wx.getStorageSync(SYNC_KEY) || {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function markChecked() {
+  try { wx.setStorageSync(SYNC_KEY, { checkedAt: Date.now() }); } catch (e) { /* ignore */ }
+}
+
+function checkForUpdate(opts) {
+  const force = opts && opts.force;
+  const prev = lastCheck();
+  if (!force && prev.checkedAt && Date.now() - prev.checkedAt < COOLDOWN_MS) {
+    return Promise.resolve({ ok: true, skipped: true, info: store.menuInfo() });
+  }
+  if (_checking) return _checking;
+  _checking = callCloud({ action: 'manifest' })
+    .then((r) => {
+      const remoteVersion = r.manifest && r.manifest.version;
+      const current = store.menuInfo();
+      markChecked();
+      if (!remoteVersion || remoteVersion <= current.version) {
+        return { ok: true, applied: false, info: current };
+      }
+      return callCloud({ action: 'payload' }).then((p) => {
+        const checked = validateMenu(p.menu);
+        if (!checked.ok) return { ok: false, error: checked.error, info: store.menuInfo() };
+        const applied = store.applyRemoteMenu(p.menu);
+        return Object.assign({ info: store.menuInfo() }, applied);
+      });
+    })
+    .catch((err) => ({
+      ok: false,
+      error: (err && err.errMsg) || '检查更新失败',
+      info: store.menuInfo()
+    }))
+    .then((result) => {
+      _checking = null;
+      return result;
+    });
+  return _checking;
+}
+
+function checkInBackground() {
+  checkForUpdate({ force: false }).catch(() => {});
+}
+
+function resetForTest() {
+  _cloudInited = false;
+  _checking = null;
+}
+
+module.exports = { checkForUpdate, checkInBackground, resetForTest, COOLDOWN_MS };

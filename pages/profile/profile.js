@@ -4,6 +4,7 @@ const likes = require('../../utils/likes');
 const voteIcons = require('../../utils/vote-icons');
 const motion = require('../../utils/motion');
 const prefsUtil = require('../../utils/prefs');
+const menuSync = require('../../utils/menuSync');
 
 /* 作者点赞目标：全 app 唯一 */
 const AUTHOR_TARGET = 'a:app';
@@ -17,7 +18,10 @@ Page({
     voteIcons: voteIcons,
     authorLikes: null,
     favItems: [],
-    banItems: []
+    banItems: [],
+    menuVersion: 0,
+    menuSourceText: '内置',
+    checkingMenu: false
   },
 
   onShareAppMessage() {
@@ -30,6 +34,7 @@ Page({
       if (bar.data.selected !== 3) bar.setData({ selected: 3 });
     }
     this.refresh();
+    this.refreshMenuInfo();
     /* 作者点赞：本地即时显示（含自己的票），后台拉汇总校准 */
     likes.get(AUTHOR_TARGET).then((v) => {
       if (!v) return;
@@ -124,6 +129,28 @@ Page({
       dishCount: d.dishes.length,
       favItems: this.collectMarks(prefs.favShops, 'shops', 'fav').concat(this.collectMarks(prefs.favDishes, 'dishes', 'fav')),
       banItems: this.collectMarks(prefs.banShops, 'shops', 'ban').concat(this.collectMarks(prefs.banDishes, 'dishes', 'ban'))
+    });
+  },
+
+  refreshMenuInfo() {
+    const info = store.menuInfo();
+    this.setData({
+      menuVersion: info.version,
+      menuSourceText: info.source === 'remote' ? '云端' : '内置'
+    });
+  },
+
+  checkMenuUpdate() {
+    if (this.data.checkingMenu) return;
+    this.setData({ checkingMenu: true });
+    menuSync.checkForUpdate({ force: true }).then((res) => {
+      this.setData({ checkingMenu: false });
+      this.refreshMenuInfo();
+      this._ready = false;
+      this.refresh();
+      if (res && res.applied) wx.showToast({ title: '菜单已更新到 v' + res.version, icon: 'success' });
+      else if (res && res.ok) wx.showToast({ title: '已是最新菜单', icon: 'none' });
+      else wx.showToast({ title: (res && res.error) || '检查失败，仍使用当前菜单', icon: 'none' });
     });
   }
 });

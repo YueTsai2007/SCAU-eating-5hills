@@ -3,6 +3,7 @@ const sync = require('./utils/sync');
 const store = require('./utils/store');
 const config = require('./config');
 const likes = require('./utils/likes');
+const menuSync = require('./utils/menuSync');
 
 App({
   globalData: {
@@ -19,6 +20,7 @@ App({
       wx.cloud.init({ env: config.CLOUD_ENV, traceUser: true });
     }
     store.init();
+    menuSync.checkInBackground();
     wx.showShareMenu({ menus: ['shareAppMessage', 'shareTimeline'] });
     sync.onStatus((payload) => this.setStatus(payload));
     this.refreshAccount();

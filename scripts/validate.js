@@ -438,6 +438,74 @@ function testLocalFeatures(seed) {
   assert(title.indexOf('约饭吗？去吃【芷园 · 二楼 · 某档口】招牌饭 ¥14') >= 0, 'share title includes canteen floor shop dish price');
 }
 
+async function testCloudFeatures(seed) {
+  const feedback = require('../utils/feedback');
+  const schema = require('../utils/menuSchema');
+  const prefsUtil = require('../utils/prefs');
+
+  const valid = feedback.validateFeedback({
+    type: '价格有误/涨价',
+    shopId: 1,
+    shopName: '潮汕汤粉王',
+    dishId: 1,
+    dishName: '牛肉汤粉',
+    suggestedPrice: 1400,
+    detail: '现场已涨到 14 元'
+  });
+  assert(valid.ok, 'valid price feedback accepted');
+  assert(!feedback.validateFeedback({ type: '未知', shopId: 1, shopName: '店', detail: 'x' }).ok, 'invalid feedback type rejected');
+  assert(!feedback.validateFeedback({ type: '其他信息纠错', shopId: 1, shopName: '店', detail: '' }).ok, 'missing detail rejected');
+  assert(!feedback.validateFeedback({
+    type: '其他信息纠错', shopId: 1, shopName: '店', detail: new Array(202).join('a')
+  }).ok, 'detail longer than 200 rejected');
+  assert(!feedback.validateFeedback({
+    type: '价格有误/涨价', shopId: 1, shopName: '店', dishName: '汤粉', suggestedPrice: 12.5, detail: '涨价'
+  }).ok, 'non-integer fen price rejected');
+
+  assert(schema.validateMenu(seed).ok, 'bundled seed passes schema validation');
+  assert(!schema.validateMenu({ version: 1, halls: [], shops: [], dishes: [] }).ok, 'empty remote menu rejected');
+  assert(!schema.validateMenu({ version: 2, halls: seed.halls, shops: seed.shops, dishes: [{ id: 1, name: 'x' }] }).ok, 'dish missing shopId/price rejected');
+  const newer = Object.assign({}, seed, { version: seed.version + 1 });
+  assertEqual(schema.pickActiveMenu(seed, newer).source, 'remote', 'newer remote menu wins');
+  assertEqual(schema.pickActiveMenu(seed, seed).source, 'bundled', 'equal remote version keeps bundled seed');
+  assertEqual(schema.pickActiveMenu(seed, { version: 1 }).source, 'bundled', 'corrupt remote payload keeps bundled seed');
+
+  resetStorage();
+  const store = reload('../utils/store');
+  store.resetCache();
+  store.init();
+  const shopId = seed.shops[0].id;
+  const customDishId = store.addDish(shopId, '热更新保留菜', '推荐', '', 1100);
+  store.changeCartQuantity(customDishId, '', 1);
+  let prefs = store.getPrefs();
+  prefs = prefsUtil.toggleMark(prefs, 'dishes', customDishId, 'fav');
+  store.savePrefs(prefs);
+
+  const remote = {
+    version: seed.version + 3,
+    halls: seed.halls,
+    shops: seed.shops,
+    dishes: seed.dishes.map((d, i) => (i === 0 ? Object.assign({}, d, { price: d.price + 100, name: d.name }) : d))
+  };
+  const applied = store.applyRemoteMenu(remote);
+  assert(applied.ok && applied.applied, 'valid newer remote menu is applied');
+  assertEqual(store.menuInfo().source, 'remote', 'menu source becomes remote');
+  assertEqual(store.menuInfo().version, seed.version + 3, 'active version follows remote');
+  const after = store.load();
+  assert(after.dishes.some((d) => d.id === customDishId && d.custom), 'custom dish survives hot update');
+  assert(after.cart.some((l) => l.dishId === customDishId), 'cart keeps custom dish after hot update');
+  const seedLine = after.cart.find((l) => l.dishId === seed.dishes[0].id);
+  if (seedLine) assertEqual(seedLine.price, seed.dishes[0].price + 100, 'cart snapshot refreshes after hot update');
+  assertEqual(prefsUtil.markOf(store.getPrefs(), 'dishes', customDishId), 'fav', 'favorites survive hot update');
+
+  const rejected = store.applyRemoteMenu({ version: seed.version + 4, halls: [], shops: [], dishes: [] });
+  assert(!rejected.ok, 'corrupt remote menu is rejected');
+  assertEqual(store.menuInfo().version, seed.version + 3, 'failed hot update keeps previous active menu');
+
+  const stale = store.applyRemoteMenu(Object.assign({}, seed, { version: seed.version }));
+  assert(stale.ok && !stale.applied, 'remote version not newer than bundled is ignored');
+}
+
 function testStatsHelpers() {
   const stats = require('../utils/stats');
   const now = new Date(2026, 11, 29); // 周二
@@ -726,6 +794,7 @@ function testMiniProgramSources() {
   const files = [
     'utils/store.js', 'utils/likes.js', 'utils/search.js', 'utils/motion.js', 'utils/stats.js',
     'utils/prefs.js', 'utils/filters.js', 'utils/share.js',
+    'utils/feedback.js', 'utils/menuSync.js', 'utils/menuSchema.js',
     'pages/search/search.js', 'pages/shop/shop.js', 'pages/halls/halls.js',
     'pages/cart/cart.js', 'pages/profile/profile.js', 'app.js'
   ];
@@ -787,6 +856,13 @@ function testMiniProgramSources() {
   assert(/放宽条件/.test(hallsWxml2) && /排除近3天吃过/.test(hallsWxml2), 'randomizer exposes filters and relax action');
   const searchWxml2 = fs.readFileSync(path.join(root, 'pages/search/search.wxml'), 'utf8');
   assert(/10元以下/.test(searchWxml2) && /性价比高/.test(searchWxml2), 'search page has price and tag filters');
+  const shopWxml3 = fs.readFileSync(path.join(root, 'pages/shop/shop.wxml'), 'utf8');
+  assert(/纠错上报/.test(shopWxml3), 'shop page has feedback entry');
+  const profileWxml = fs.readFileSync(path.join(root, 'pages/profile/profile.wxml'), 'utf8');
+  assert(/检查更新/.test(profileWxml) && /菜单版本/.test(profileWxml), 'profile shows menu version and update check');
+  const feedbackFn = fs.readFileSync(path.join(root, 'cloudfunctions/feedback/index.js'), 'utf8');
+  assert(/getWXContext\(\)/.test(feedbackFn), 'feedback cloud function reads OPENID');
+  assert(!/event\.openid/.test(feedbackFn) && !/event\.voter/.test(feedbackFn), 'feedback cloud function ignores client identity');
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
   assert(/每人每天一票/.test(readme), 'README describes daily voting');
   assert(!/一人一票/.test(readme), 'README no longer says one vote forever');
@@ -802,6 +878,7 @@ async function main() {
   testSearchPagination(seed);
   testStatsHelpers();
   testLocalFeatures(seed);
+  await testCloudFeatures(seed);
   testPerf(seed);
   await testLikes();
   await testCloudFunction();

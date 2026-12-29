@@ -8,6 +8,7 @@ const foodImage = require('../../utils/food-image');
 const motion = require('../../utils/motion');
 const prefsUtil = require('../../utils/prefs');
 const share = require('../../utils/share');
+const feedback = require('../../utils/feedback');
 
 const TAIL_RE = /(加料|小料|配菜|加购|佐料|蘸料|饮料|饮品)/;
 
@@ -80,7 +81,12 @@ Page({
     shopMark: '',
     shopNote: '',
     noteDraft: '',
-    noteTarget: null
+    noteTarget: null,
+    showFeedback: false,
+    feedbackLeaving: false,
+    feedbackTypes: feedback.TYPES,
+    feedbackForm: { type: '价格有误/涨价', dishId: 0, dishName: '', priceYuan: '', detail: '' },
+    feedbackDishes: []
   },
 
   onShareAppMessage(res) {
@@ -138,6 +144,7 @@ Page({
     motion.clearTimer(this, '_formExitTimer');
     motion.clearTimer(this, '_modalExitTimer');
     motion.clearTimer(this, '_addedTimer');
+    motion.clearTimer(this, '_feedbackExitTimer');
   },
   onUnload() {
     this.unsubscribe();
@@ -146,6 +153,7 @@ Page({
     motion.clearTimer(this, '_formExitTimer');
     motion.clearTimer(this, '_modalExitTimer');
     motion.clearTimer(this, '_addedTimer');
+    motion.clearTimer(this, '_feedbackExitTimer');
   },
 
   stopScroll() {
@@ -618,5 +626,65 @@ Page({
 
   closeNote() {
     this.setData({ noteTarget: null, noteDraft: '' });
+  },
+
+  openFeedback() {
+    const dishes = store.dishesOfShop(this.data.shopId).map((x) => ({ id: x.id, name: x.name }));
+    this.setData({
+      showFeedback: true,
+      feedbackLeaving: false,
+      feedbackDishes: dishes,
+      feedbackForm: { type: '价格有误/涨价', dishId: 0, dishName: '', priceYuan: '', detail: '' }
+    });
+  },
+
+  closeFeedback() {
+    if (!this.data.showFeedback || this.data.feedbackLeaving) return;
+    motion.playExit(this, 'feedbackLeaving', '_feedbackExitTimer', () => {
+      this.setData({ showFeedback: false, feedbackLeaving: false });
+    });
+  },
+
+  setFeedbackType(e) {
+    this.setData({ 'feedbackForm.type': e.currentTarget.dataset.type });
+  },
+
+  pickFeedbackDish(e) {
+    const id = Number(e.currentTarget.dataset.id) || 0;
+    const dish = store.dishById(id);
+    this.setData({
+      'feedbackForm.dishId': id,
+      'feedbackForm.dishName': dish ? dish.name : ''
+    });
+  },
+
+  onFeedbackInput(e) {
+    const field = e.currentTarget.dataset.field;
+    this.setData({ ['feedbackForm.' + field]: e.detail.value });
+  },
+
+  submitFeedback() {
+    const f = this.data.feedbackForm;
+    const shop = store.shopById(this.data.shopId) || {};
+    const priceCents = f.priceYuan === '' ? null : Math.round(parseFloat(f.priceYuan) * 100);
+    wx.showLoading({ title: '提交中', mask: true });
+    feedback.submit({
+      type: f.type,
+      hallId: shop.hallId,
+      shopId: this.data.shopId,
+      shopName: this.data.shopName || shop.name,
+      dishId: f.dishId,
+      dishName: f.dishName,
+      suggestedPrice: priceCents,
+      detail: f.detail,
+      menuVersion: store.menuInfo().version
+    }).then(() => {
+      wx.hideLoading();
+      this.closeFeedback();
+      wx.showToast({ title: '已提交，感谢纠错', icon: 'success' });
+    }).catch((err) => {
+      wx.hideLoading();
+      wx.showToast({ title: (err && err.errMsg) || '提交失败', icon: 'none' });
+    });
   }
 });

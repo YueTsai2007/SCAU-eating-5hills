@@ -13,6 +13,8 @@
     <view class="section-title">菜单数据</view>
     <view class="row"><view class="grow muted">店铺</view><view>{{shopCount}} 家</view></view>
     <view class="row"><view class="grow muted">菜品</view><view>{{dishCount}} 道</view></view>
+    <view class="row"><view class="grow muted">菜单版本</view><view>v{{menuVersion}} · {{menuSourceText}}</view></view>
+    <button class="btn btn-ghost export-btn" hover-class="press-hover" hover-stay-time="70" bindtap="checkMenuUpdate">{{checkingMenu ? '正在检查…' : '检查更新'}}</button>
     <button class="btn btn-primary export-btn" hover-class="press-hover" hover-stay-time="70" bindtap="exportSeed">生成菜单数据包</button>
     <view class="muted export-hint">复制后可粘贴替换 data/seed.js，用于发布新菜单。</view>
   </view>

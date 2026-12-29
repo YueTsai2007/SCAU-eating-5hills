@@ -10,15 +10,18 @@
 const IMAGES_KEY = 'hc_images';
 const DATA_KEY = 'hc_data';
 const EATLOG_KEY = 'hc_eatlog';
+const REMOTE_KEY = 'hc_remote_menu';
 const STORAGE_FORMAT = 2;
 const seed = require('../data/seed');
 const prefsUtil = require('./prefs');
+const menuSchema = require('./menuSchema');
 
 let cache = null;
 let index = null;
 let revision = 0;
 let eatLogRevision = 0;
 let imagesCache = null;
+let remoteCache;
 
 const DEFAULT_HALLS = [
   { id: 1, name: '荷园', sort: 0, floors: [1, 2, 3] },
@@ -117,9 +120,10 @@ function asImageMap(v) {
  * 本机新增的店铺/菜品（custom，或旧数据里 id 不在新数据包中的项）会合并回去。
  */
 function applySeedData(d) {
-  const halls = (Array.isArray(seed.halls) && seed.halls.length) ? seed.halls : DEFAULT_HALLS;
-  const shops = Array.isArray(seed.shops) ? seed.shops : [];
-  const dishes = Array.isArray(seed.dishes) ? seed.dishes : [];
+  const menu = activeMenu();
+  const halls = (Array.isArray(menu.halls) && menu.halls.length) ? menu.halls : DEFAULT_HALLS;
+  const shops = Array.isArray(menu.shops) ? menu.shops : [];
+  const dishes = Array.isArray(menu.dishes) ? menu.dishes : [];
   const prevShops = Array.isArray(d.shops) ? d.shops : [];
   const prevDishes = Array.isArray(d.dishes) ? d.dishes : [];
   const seedShopIds = seedIdSet(shops);
@@ -180,16 +184,41 @@ function applySeedData(d) {
     dishById[kept.id] = kept;
   });
 
-  d.seedVersion = seed.version;
+  d.seedVersion = menu.version;
   if (!Array.isArray(d.cart)) d.cart = [];
   if (!Array.isArray(d.orders)) d.orders = [];
   refreshCartSnapshots(d);
   return d;
 }
 
+function readRemoteMenu() {
+  if (remoteCache !== undefined) return remoteCache;
+  try {
+    const raw = wx.getStorageSync(REMOTE_KEY);
+    remoteCache = raw && menuSchema.validateMenu(raw).ok ? raw : null;
+  } catch (e) {
+    remoteCache = null;
+  }
+  return remoteCache;
+}
+
+function activeMenu() {
+  return menuSchema.pickActiveMenu(seed, readRemoteMenu()).menu;
+}
+
+function menuInfo() {
+  const picked = menuSchema.pickActiveMenu(seed, readRemoteMenu());
+  return {
+    version: picked.version,
+    source: picked.source,
+    bundledVersion: seed.version || 0
+  };
+}
+
 function seedHasMenu() {
-  return (Array.isArray(seed.shops) && seed.shops.length) ||
-    (Array.isArray(seed.dishes) && seed.dishes.length);
+  const menu = activeMenu();
+  return (Array.isArray(menu.shops) && menu.shops.length) ||
+    (Array.isArray(menu.dishes) && menu.dishes.length);
 }
 
 function fallbackMenu() {
@@ -200,7 +229,7 @@ function fallbackMenu() {
       id: 1, shopId: 1, name: '招牌鸡腿饭', category: '推荐',
       description: '菜单示例，名称和价格均可扩展编辑', price: 1800, imageId: null
     }],
-    seedVersion: seed.version,
+    seedVersion: activeMenu().version,
     cart: [],
     orders: []
   };
@@ -269,7 +298,7 @@ function migrateRaw(raw) {
   if (!raw || typeof raw !== 'object') return { user: emptyUserState(), migrated: true };
   if (isCompactFormat(raw)) {
     const user = emptyUserState();
-    user.seedVersion = raw.seedVersion || seed.version;
+    user.seedVersion = raw.seedVersion || activeMenu().version;
     user.cart = Array.isArray(raw.cart) ? raw.cart : [];
     user.orders = Array.isArray(raw.orders) ? raw.orders : [];
     user.customShops = Array.isArray(raw.customShops) ? raw.customShops : [];
@@ -281,7 +310,7 @@ function migrateRaw(raw) {
       dishes: asImageMap(raw.imageIds && raw.imageIds.dishes)
     };
     user.prefs = prefsUtil.normalizePrefs(raw.prefs);
-    const dirty = raw.seedVersion !== seed.version ||
+    const dirty = raw.seedVersion !== activeMenu().version ||
       !Array.isArray(raw.cart) || !Array.isArray(raw.orders) ||
       !Array.isArray(raw.customShops) || !Array.isArray(raw.customDishes) ||
       !raw.prefs;
@@ -294,8 +323,9 @@ function migrateRaw(raw) {
   user.orders = Array.isArray(raw.orders) ? raw.orders : [];
   user.prefs = prefsUtil.normalizePrefs(raw.prefs);
 
-  const seedShopIds = seedIdSet(seed.shops);
-  const seedDishIds = seedIdSet(seed.dishes);
+  const menu = activeMenu();
+  const seedShopIds = seedIdSet(menu.shops);
+  const seedDishIds = seedIdSet(menu.dishes);
   const presentShops = {};
   const presentDishes = {};
 
@@ -331,12 +361,12 @@ function migrateRaw(raw) {
   });
 
   if (Array.isArray(raw.shops) && raw.shops.length) {
-    (seed.shops || []).forEach((s) => {
+    (menu.shops || []).forEach((s) => {
       if (!presentShops[s.id]) user.removedShopIds.push(s.id);
     });
   }
   if (Array.isArray(raw.dishes) && raw.dishes.length) {
-    (seed.dishes || []).forEach((x) => {
+    (menu.dishes || []).forEach((x) => {
       if (!presentDishes[x.id]) user.removedDishIds.push(x.id);
     });
   }
@@ -345,11 +375,12 @@ function migrateRaw(raw) {
 
 function extractUserState(d) {
   const user = emptyUserState();
-  user.seedVersion = d.seedVersion || seed.version;
+  const menu = activeMenu();
+  user.seedVersion = d.seedVersion || menu.version;
   user.cart = Array.isArray(d.cart) ? d.cart : [];
   user.orders = Array.isArray(d.orders) ? d.orders : [];
-  const seedShopIds = seedIdSet(seed.shops);
-  const seedDishIds = seedIdSet(seed.dishes);
+  const seedShopIds = seedIdSet(menu.shops);
+  const seedDishIds = seedIdSet(menu.dishes);
   const presentShops = {};
   const presentDishes = {};
   (d.shops || []).forEach((s) => {
@@ -380,10 +411,10 @@ function extractUserState(d) {
       });
     }
   });
-  (seed.shops || []).forEach((s) => {
+  (menu.shops || []).forEach((s) => {
     if (!presentShops[s.id]) user.removedShopIds.push(s.id);
   });
-  (seed.dishes || []).forEach((x) => {
+  (menu.dishes || []).forEach((x) => {
     if (!presentDishes[x.id]) user.removedDishIds.push(x.id);
   });
   user.prefs = prefsUtil.normalizePrefs(d.prefs);
@@ -481,7 +512,7 @@ function load() {
   const raw = wx.getStorageSync(DATA_KEY);
   const migrated = migrateRaw(raw);
   const d = assembleFromUser(migrated.user);
-  if (migrated.migrated || !isCompactFormat(raw) || (raw && raw.seedVersion !== seed.version)) {
+  if (migrated.migrated || !isCompactFormat(raw) || (raw && raw.seedVersion !== activeMenu().version)) {
     save(d);
   } else {
     cache = d;
@@ -503,6 +534,26 @@ function resetCache() {
   cache = null;
   index = null;
   imagesCache = null;
+  remoteCache = undefined;
+}
+
+function applyRemoteMenu(payload) {
+  const checked = menuSchema.validateMenu(payload);
+  if (!checked.ok) return { ok: false, error: checked.error };
+  if ((payload.version || 0) <= (seed.version || 0)) {
+    return { ok: true, applied: false, reason: 'bundled' };
+  }
+  try {
+    wx.setStorageSync(REMOTE_KEY, payload);
+  } catch (e) {
+    return { ok: false, error: '云端菜单写入失败' };
+  }
+  remoteCache = payload;
+  const raw = wx.getStorageSync(DATA_KEY);
+  const user = migrateRaw(raw).user;
+  const d = assembleFromUser(user);
+  save(d);
+  return { ok: true, applied: true, version: payload.version, source: 'remote' };
 }
 
 function peek() {
@@ -837,7 +888,7 @@ function orderStats(startAtTs) {
 function exportSeed() {
   const d = load();
   return {
-    version: seed.version + 1,
+    version: (activeMenu().version || seed.version) + 1,
     halls: d.halls.map((h) => ({
       id: h.id, name: h.name, sort: typeof h.sort === 'number' ? h.sort : 0,
       floors: Array.isArray(h.floors) ? h.floors : hallFloors(h.name),
@@ -1007,7 +1058,7 @@ function resetForLogout() {
   d.cart = [];
   d.orders = [];
   d.prefs = prefsUtil.defaultPrefs();
-  d.seedVersion = seed.version;
+  d.seedVersion = activeMenu().version;
   save(d);
   saveImagesMap({});
 }
@@ -1028,5 +1079,6 @@ module.exports = {
   pendingCloudImages, cloudImagesNeedingDownload, setImageId,
   resetForLogout,
   getPrefs, savePrefs,
-  DATA_KEY, STORAGE_FORMAT
+  menuInfo, applyRemoteMenu,
+  DATA_KEY, STORAGE_FORMAT, REMOTE_KEY
 };

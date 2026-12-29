@@ -19,6 +19,7 @@
     <view class="mark-chip {{shopMark === 'ban' ? 'ban' : ''}}" hover-class="press-hover" hover-stay-time="70" data-mark="ban" bindtap="toggleShopMark">踩雷避坑</view>
     <view class="mark-chip" hover-class="press-hover" hover-stay-time="70" bindtap="editShopNote">备注</view>
     <button class="mark-chip share-mini" open-type="share" hover-class="press-hover" hover-stay-time="70">分享</button>
+    <view class="mark-chip" hover-class="press-hover" hover-stay-time="70" bindtap="openFeedback">纠错上报</view>
   </view>
   <view wx:if="{{shopNote}}" class="private-note">我的备注：{{shopNote}}</view>
   <view wx:if="{{shopMark === 'fav'}}" class="mark-banner fav">已加入常吃收藏</view>
@@ -125,6 +126,42 @@
     <button wx:if="{{groups.length}}" class="btn btn-ghost add-more" hover-class="press-hover" hover-stay-time="70" bindtap="toggleForm">＋ 添加菜品</button>
     <view class="tail-space"></view>
   </scroll-view>
+
+  <view wx:if="{{showFeedback}}" class="mask {{feedbackLeaving ? 'leaving' : ''}}" bindtap="closeFeedback">
+    <view class="modal" catchtap="noop">
+      <view class="modal-title">纠错 / 变动上报</view>
+      <view class="muted">提交后由维护者核对，不会立刻改菜单。</view>
+      <view class="feedback-types">
+        <view
+          wx:for="{{feedbackTypes}}"
+          wx:key="*this"
+          class="chip {{feedbackForm.type === item ? 'on' : ''}}"
+          data-type="{{item}}"
+          bindtap="setFeedbackType"
+        >{{item}}</view>
+      </view>
+      <view class="field-label">相关菜品（可选）</view>
+      <scroll-view class="feedback-dishes" scroll-y>
+        <view
+          wx:for="{{feedbackDishes}}"
+          wx:key="id"
+          class="chip {{feedbackForm.dishId === item.id ? 'on' : ''}}"
+          data-id="{{item.id}}"
+          bindtap="pickFeedbackDish"
+        >{{item.name}}</view>
+      </scroll-view>
+      <input class="input" value="{{feedbackForm.dishName}}" data-field="dishName" bindinput="onFeedbackInput" placeholder="或填写新菜名" />
+      <view class="field-label">建议价格（元，价格类必填）</view>
+      <input class="input" type="digit" value="{{feedbackForm.priceYuan}}" data-field="priceYuan" bindinput="onFeedbackInput" placeholder="例如 14" />
+      <view class="field-label">说明（必填，最多 200 字）</view>
+      <textarea class="textarea" value="{{feedbackForm.detail}}" data-field="detail" maxlength="200" bindinput="onFeedbackInput" placeholder="例如：现场已涨到 16 元" />
+      <view class="row">
+        <button class="btn btn-ghost grow" bindtap="closeFeedback">取消</button>
+        <view class="gap"></view>
+        <button class="btn btn-primary grow" bindtap="submitFeedback">提交</button>
+      </view>
+    </view>
+  </view>
 
   <view wx:if="{{noteTarget}}" class="mask" bindtap="closeNote">
     <view class="modal" catchtap="noop">
