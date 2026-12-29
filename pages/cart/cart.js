@@ -10,6 +10,7 @@ Page({
     groups: [],
     count: 0,
     doneCount: 0,
+    todoText: '',
     swipeSeq: 0,
     cartSplit: false,
     layoutBp: 'phone',
@@ -91,7 +92,7 @@ Page({
     lines.forEach((l) => {
       let g = byShop[l.shopId];
       if (!g) {
-        g = { shopId: l.shopId, shopName: l.shopName, lines: [] };
+        g = { shopId: l.shopId, shopName: l.shopName, where: this.whereOf(l.shopId), lines: [] };
         byShop[l.shopId] = g;
         groups.push(g);
       }
@@ -113,8 +114,17 @@ Page({
     });
     const count = d.cart.reduce((s, l) => s + l.quantity, 0);
     const doneCount = d.cart.filter((l) => l.done).reduce((s, l) => s + l.quantity, 0);
-    this.setData({ groups, count, doneCount });
+    const todoCents = d.cart.filter((l) => !l.done).reduce((s, l) => s + l.price * l.quantity, 0);
+    this.setData({ groups, count, doneCount, todoText: todoCents ? format.yuan(todoCents) : '' });
     this.syncBadge();
+  },
+
+  /* 食堂 + 楼层：到了食堂照着清单找窗口 */
+  whereOf(shopId) {
+    const shop = store.shopById(shopId);
+    const hall = shop ? store.hallById(shop.hallId) : null;
+    if (!hall) return '';
+    return hall.name + (Array.isArray(hall.floors) && hall.floors.length >= 2 && shop.floor ? ' ' + shop.floor + '楼' : '');
   },
 
   syncBadge() {

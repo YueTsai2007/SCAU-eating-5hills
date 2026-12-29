@@ -13,7 +13,10 @@
     <view class="cart-body">
     <scroll-view class="list" scroll-y enhanced show-scrollbar="{{false}}">
       <view class="shop-group" wx:for="{{groups}}" wx:key="shopId" wx:for-item="group">
-        <view class="group-name">{{group.shopName}}</view>
+        <view class="group-head">
+          <view class="group-name">{{group.shopName}}</view>
+          <view wx:if="{{group.where}}" class="group-where">{{group.where}}</view>
+        </view>
         <view class="divider"></view>
         <view class="swipe-row" wx:for="{{group.lines}}" wx:key="lineKey">
           <view class="swipe-actions">
@@ -59,14 +62,18 @@
       <view class="side-title">清单摘要</view>
       <view class="side-meta">已吃 {{doneCount}} / 共 {{count}} 道</view>
       <view class="side-meta">还剩 {{count - doneCount}} 道待吃</view>
-      <button class="btn btn-primary btn-block" hover-class="press-hover" hover-stay-time="70" disabled="{{!doneCount}}" bindtap="clearDone">清掉吃过的</button>
+      <view wx:if="{{todoText}}" class="side-total">约 {{todoText}}</view>
+      <button wx:if="{{doneCount}}" class="btn btn-primary btn-block" hover-class="press-hover" hover-stay-time="70" bindtap="clearDone">清掉吃过的</button>
       <button class="btn btn-ghost btn-block side-browse" hover-class="press-hover" hover-stay-time="70" bindtap="goBrowse">继续逛食堂</button>
     </view>
     </view>
 
     <view class="footer-bar">
-      <view class="grow footer-text">已吃 {{doneCount}} / 共 {{count}} 道</view>
-      <button class="btn btn-ghost btn-sm" hover-class="press-hover" hover-stay-time="70" disabled="{{!doneCount}}" bindtap="clearDone">清掉吃过的</button>
+      <view class="grow">
+        <view class="footer-text">{{count - doneCount ? '还有 ' + (count - doneCount) + ' 道待吃' : '都吃完啦'}}<text wx:if="{{todoText}}" class="footer-total"> · 约 {{todoText}}</text></view>
+        <view wx:if="{{doneCount}}" class="footer-sub">已吃 {{doneCount}} 道</view>
+      </view>
+      <button wx:if="{{doneCount}}" class="btn btn-ghost btn-sm footer-btn" hover-class="press-hover" hover-stay-time="70" bindtap="clearDone">清掉吃过的</button>
     </view>
   </block>
 

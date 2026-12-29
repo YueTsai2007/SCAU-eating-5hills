@@ -40,7 +40,7 @@ page {
 
 .h-sub {
   font-size: 22rpx;
-  color: #7C867E;
+  color: #66706A;
   margin-top: 2rpx;
 }
 
@@ -71,11 +71,27 @@ page {
   margin-bottom: 24rpx;
 }
 
+.group-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 16rpx;
+}
+
 .group-name {
+  flex: 1;
+  min-width: 0;
   font-size: 30rpx;
   font-weight: 700;
   color: #202720;
-  margin-bottom: 16rpx;
+}
+
+.group-where {
+  flex-shrink: 0;
+  margin-left: 16rpx;
+  font-size: 24rpx;
+  font-weight: 500;
+  color: #176342;
 }
 
 .swipe-row {
@@ -174,12 +190,12 @@ page {
 }
 
 .line.done .line-name {
-  color: #7C867E;
+  color: #66706A;
   text-decoration: line-through;
 }
 
 .line.done .line-price {
-  color: #7C867E;
+  color: #66706A;
 }
 
 /* 底部状态栏 */
@@ -193,6 +209,24 @@ page {
 .footer-text {
   font-size: 28rpx;
   color: #202720;
+}
+
+.footer-total {
+  font-weight: 700;
+  color: #176342;
+  font-variant-numeric: tabular-nums;
+}
+
+.footer-sub {
+  font-size: 22rpx;
+  color: #66706A;
+}
+
+/* style v2 的 button 默认 184px 宽，这里要按文字收窄 */
+.footer-btn {
+  flex-shrink: 0;
+  width: auto !important;
+  margin: 0 0 0 20rpx !important;
 }
 
 .empty-wrap {
@@ -231,7 +265,9 @@ page {
   .share-mini { font-size: 13px; padding: 6px 14px; }
   .list { padding: 14px 18px 0; }
   .shop-group { padding: 14px 16px; border-radius: 16px; margin-bottom: 12px; }
-  .group-name { font-size: 15px; margin-bottom: 8px; }
+  .group-head { margin-bottom: 8px; }
+  .group-name { font-size: 15px; }
+  .group-where { font-size: 13px; margin-left: 10px; }
   .swipe-act { font-size: 13px; }
   .line { padding: 9px 0; }
   .check { width: 26px; height: 26px; padding: 0; margin-right: 10px; font-size: 14px; border-width: 2px; }
@@ -239,6 +275,8 @@ page {
   .line-price { font-size: 13px; margin-top: 2px; }
   .footer-bar { padding: 10px 18px; }
   .footer-text { font-size: 14px; }
+  .footer-sub { font-size: 12px; }
+  .footer-btn { margin: 0 0 0 12px !important; }
   .empty-wrap { padding: 0 24px 60px; }
   .empty-wrap .empty-card { max-width: 520px; box-sizing: border-box; }
   .tail-space { height: 16px; }
@@ -278,6 +316,7 @@ page {
   }
   .side-title { font-size: 16px; font-weight: 700; color: #202720; }
   .side-meta { margin-top: 6px; font-size: 13px; color: #5A635D; }
+  .side-total { margin-top: 6px; font-size: 20px; font-weight: 700; color: #176342; font-variant-numeric: tabular-nums; }
   /* style v2 的 button 默认 184px 宽，用 !important 撑满侧栏 */
   .cart-side .btn { width: 100% !important; margin-top: 14px; }
   .cart-side .side-browse { margin-top: 10px; }
