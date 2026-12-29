@@ -29,9 +29,9 @@ Page({
   onShareAppMessage() {
     const cart = store.load().cart || [];
     const first = cart[0];
+    const shop = first ? store.shopById(first.shopId) : null;
     let info = null;
     if (first) {
-      const shop = store.shopById(first.shopId);
       const hall = shop ? store.hallById(shop.hallId) : null;
       info = {
         hallName: hall ? hall.name : '',
@@ -41,9 +41,10 @@ Page({
         priceCents: first.price
       };
     }
+    const path = first ? share.shopSharePath(first.shopId, first.dishId, shop) : '/pages/cart/cart';
     return {
-      title: share.cartShareTitle(cart.length, info),
-      path: first ? share.shopSharePath(first.shopId, first.dishId) : '/pages/cart/cart'
+      title: path === share.HALLS_PATH ? share.localShopShareTitle() : share.cartShareTitle(cart.length, info),
+      path
     };
   },
 

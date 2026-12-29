@@ -47,11 +47,13 @@ function validateMenu(payload) {
   return { ok: true };
 }
 
-function pickActiveMenu(bundled, remote) {
+function pickActiveMenu(bundled, remote, alreadyValidated) {
   const base = bundled || {};
   if (!remote) return { menu: base, source: 'bundled', version: base.version || 0 };
-  const checked = validateMenu(remote);
-  if (!checked.ok) return { menu: base, source: 'bundled', version: base.version || 0 };
+  if (!alreadyValidated) {
+    const checked = validateMenu(remote);
+    if (!checked.ok) return { menu: base, source: 'bundled', version: base.version || 0 };
+  }
   if ((remote.version || 0) > (base.version || 0)) {
     return { menu: remote, source: 'remote', version: remote.version };
   }

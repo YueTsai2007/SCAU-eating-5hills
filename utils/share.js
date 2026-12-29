@@ -3,6 +3,7 @@
  */
 const { CUSTOM_ID_BASE } = require('./store');
 
+const HALLS_PATH = '/pages/halls/halls';
 const FLOOR_CN = ['', '一', '二', '三'];
 
 function floorText(floor) {
@@ -17,7 +18,18 @@ function yuanShort(cents) {
   return '¥' + (Math.round(n * 100) % 100 === 0 ? String(Math.round(n)) : n.toFixed(2).replace(/0$/, '').replace(/\.$/, ''));
 }
 
-function shopSharePath(shopId, dishId) {
+function isLocalOnlyShop(shopId, shop) {
+  if (shop && shop.custom) return true;
+  return (Number(shopId) || 0) >= CUSTOM_ID_BASE;
+}
+
+function localShopShareTitle() {
+  return '华农食堂 · 六大食堂菜单随手查';
+}
+
+function shopSharePath(shopId, dishId, shop) {
+  /* 本机自加店铺只存在自己手机上，对方打不开这个 shopId */
+  if (isLocalOnlyShop(shopId, shop)) return HALLS_PATH;
   let path = '/pages/shop/shop?id=' + (Number(shopId) || 0);
   /* 自加菜只存在自己手机上，对方打不开，只带到店铺 */
   if (dishId && Number(dishId) < CUSTOM_ID_BASE) path += '&dishId=' + Number(dishId);
@@ -39,4 +51,7 @@ function cartShareTitle(count, first) {
   return '约饭吗？我在华农食堂列了 ' + (count || 0) + ' 道想吃的';
 }
 
-module.exports = { floorText, yuanShort, shopSharePath, mealShareTitle, cartShareTitle };
+module.exports = {
+  floorText, yuanShort, shopSharePath, mealShareTitle, cartShareTitle,
+  isLocalOnlyShop, localShopShareTitle, HALLS_PATH
+};

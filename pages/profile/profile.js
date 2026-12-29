@@ -14,7 +14,6 @@ Page({
     version: config.VERSION,
     shopCount: 0,
     dishCount: 0,
-    seedText: '',
     voteIcons: voteIcons,
     authorLikes: null,
     favItems: [],
@@ -70,7 +69,6 @@ Page({
     wx.setClipboardData({
       data: text,
       success: () => {
-        this.setData({ seedText: text });
         wx.showToast({ title: '已复制菜单数据包', icon: 'success' });
       }
     });

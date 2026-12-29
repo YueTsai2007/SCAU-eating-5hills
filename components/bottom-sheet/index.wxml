@@ -4,10 +4,13 @@
   <view
     class="sheet-panel"
     style="{{keyboardHeight ? 'margin-bottom:' + keyboardHeight + 'px;' : ''}}"
-    data-scroll-top="{{innerScrollTop}}"
+    data-at-top="{{atTop}}"
+    snap="{{snapSeq}}"
+    change:snap="{{sheet.clearSnap}}"
     catchtouchstart="{{sheet.touchstart}}"
     catchtouchmove="{{sheet.touchmove}}"
     catchtouchend="{{sheet.touchend}}"
+    catchtouchcancel="{{sheet.touchcancel}}"
     catchtap="noop"
   >
     <view class="sheet-grabber"></view>

@@ -255,8 +255,9 @@ function testIndexes(seed) {
   const customId = store.addDish(shop.id, '索引试验菜', '推荐', '', 900);
   assertEqual(store.dishById(customId).name, '索引试验菜', 'index rebuilds after custom dish');
   assertEqual(store.dishCountOfShop(shop.id), expected + 1, 'dish count updates after mutation');
-  store.deleteShop(shop.id);
-  assert(!store.shopById(shop.id), 'deleted shop leaves index');
+  assert(!store.deleteShop(shop.id) && store.shopById(shop.id), 'official shop cannot be deleted');
+  const customShopId = store.addShop(shop.hallId, '索引试验店', '', 1);
+  assert(store.deleteShop(customShopId) && !store.shopById(customShopId), 'deleted custom shop leaves index');
 }
 
 function testStorageMigration(seed) {
@@ -782,10 +783,21 @@ function createMemoryDb() {
         };
       },
       doc(id) {
-        return {
+        let fields = null;
+        const api = {
+          field(spec) {
+            fields = spec || null;
+            return api;
+          },
           async get() {
             const doc = tables[name].find((d) => d._id === id);
-            return { data: doc ? Object.assign({}, doc) : null };
+            if (!doc) return { data: null };
+            if (!fields) return { data: Object.assign({}, doc) };
+            const slim = { _id: doc._id };
+            Object.keys(fields).forEach((k) => {
+              if (fields[k] && doc[k] !== undefined) slim[k] = doc[k];
+            });
+            return { data: slim };
           },
           async update({ data }) {
             const doc = tables[name].find((d) => d._id === id);
@@ -804,6 +816,7 @@ function createMemoryDb() {
             tables[name] = tables[name].filter((d) => d._id !== id);
           }
         };
+        return api;
       },
       async add({ data }) {
         const _id = 'id' + (seq++);
@@ -1796,6 +1809,247 @@ function testFinalReview(seed) {
   });
 }
 
+async function testAuditFixes(seed) {
+  const store = require('../utils/store');
+  const stats = require('../utils/stats');
+  const likes = require('../utils/likes');
+  const filters = require('../utils/filters');
+  const share = require('../utils/share');
+  const schema = require('../utils/menuSchema');
+  const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+  const fresh = () => { resetStorage(); store.resetCache(); store.init(); store.load(); };
+  const plain = seed.dishes.find((d) => d.price && !d.sizes);
+
+  /* 1. 取消打勾：记录已被统计页删掉时，不能回退误删更早的同菜记录 */
+  fresh();
+  store.changeCartQuantity(plain.id, '', 1);
+  store.toggleCartDone(plain.id, '', '');
+  const firstLogId = store.load().cart[0].eatLogId;
+  store.clearDoneCartLines();
+  store.changeCartQuantity(plain.id, '', 1);
+  store.toggleCartDone(plain.id, '', '');
+  const secondLogId = store.load().cart[0].eatLogId;
+  assert(firstLogId && secondLogId && firstLogId !== secondLogId, 'two meals of the same dish keep distinct eat logs');
+  store.deleteEatLog(secondLogId);
+  store.toggleCartDone(plain.id, '', '');
+  const keptLogs = store.loadEatLogs();
+  assertEqual(keptLogs.length, 1, 'unchecking after the current log was deleted does not wipe history');
+  assertEqual(keptLogs[0].id, firstLogId, 'the earlier meal record stays after a stale eatLogId uncheck');
+
+  fresh();
+  store.changeCartQuantity(plain.id, '', 1);
+  store.toggleCartDone(plain.id, '', '');
+  const live = store.load().cart[0];
+  delete live.eatLogId;
+  store.toggleCartDone(plain.id, '', '');
+  assertEqual(store.loadEatLogs().length, 0, 'legacy lines without eatLogId still uncheck by dish/note/size');
+
+  /* 2. 底部弹层手势与滚动状态 */
+  const sheetWxs = read('components/bottom-sheet/sheet.wxs');
+  const sheetWxml = read('components/bottom-sheet/index.wxml');
+  const sheetJs = read('components/bottom-sheet/index.js');
+  assert(/dy > MIN_DISMISS_DY && v > MIN_DISMISS_V/.test(sheetWxs) || /dy > 32/.test(sheetWxs), 'sheet dismiss requires a minimum downward drag');
+  assert(/transition:\s*'none'/.test(sheetWxs), 'sheet touchstart clears leftover snap transition');
+  assert(/touchcancel/.test(sheetWxs) && /catchtouchcancel="\{\{sheet\.touchcancel\}\}"/.test(sheetWxml), 'sheet resets drag state on touchcancel');
+  assert(/atTop/.test(sheetJs) && /data-at-top="\{\{atTop\}\}"/.test(sheetWxml), 'sheet tracks only the at-top boundary');
+  assert(!/innerScrollTop/.test(sheetJs) && !/innerScrollTop/.test(sheetWxml), 'sheet no longer setData scrollTop on every frame');
+
+  const sheetMod = { exports: {} };
+  new Function('module', 'getDate', sheetWxs)(sheetMod, () => ({ getTime: () => Date.now() }));
+  const sheet = sheetMod.exports;
+  let dismissed = 0;
+  const panel = { style: {}, setStyle(s) { Object.assign(this.style, s); } };
+  const mask = { style: {}, setStyle(s) { Object.assign(this.style, s); } };
+  const sheetIns = {
+    selectComponent(sel) { return sel === '.sheet-panel' ? panel : mask; },
+    callMethod(name) { if (name === 'onWxsDismiss') dismissed += 1; }
+  };
+  const sheetEvent = (y, t) => ({
+    instance: { getDataset: () => ({ atTop: true }) },
+    touches: [{ clientY: y }],
+    timeStamp: t
+  });
+  sheet.touchstart(sheetEvent(100), sheetIns);
+  sheet.touchmove(sheetEvent(108), sheetIns);
+  sheet.touchend(sheetEvent(108), sheetIns);
+  assertEqual(dismissed, 0, 'a quick micro-drag does not dismiss the sheet');
+  sheet.touchstart(sheetEvent(100), sheetIns);
+  sheet.touchmove(sheetEvent(200), sheetIns);
+  sheet.touchend(sheetEvent(200), sheetIns);
+  assertEqual(dismissed, 1, 'a long downward drag still dismisses the sheet');
+  sheet.touchstart(sheetEvent(100), sheetIns);
+  sheet.touchcancel(sheetEvent(100), sheetIns);
+  assertEqual(panel.style.transform, 'translateY(0px)', 'touchcancel snaps the sheet back');
+
+  /* 3. 清单打勾热区：content-box 不能再被 border-box 覆盖 */
+  const checkRule = parseWxss(read('pages/cart/cart.wxss')).find((r) => !r.media && r.selector === '.check');
+  const sizing = (checkRule ? checkRule.decls.filter((d) => d[0] === 'box-sizing').map((d) => d[1]) : []);
+  assert(sizing.length && sizing[sizing.length - 1] === 'content-box', 'cart .check keeps content-box so the checkmark is not clipped');
+  assert(sizing.indexOf('border-box') < 0, 'cart .check does not override box-sizing back to border-box');
+
+  /* 4. 搜索加载更多只追加本页，不整表重发 */
+  const searchSrc = read('pages/search/search.js');
+  const loadMoreFn = searchSrc.slice(searchSrc.indexOf('loadMoreResults()'), searchSrc.indexOf('onReachBottom()'));
+  assert(/results\[' \+ \(start \+ i\)/.test(loadMoreFn), 'load-more still patches only the new result rows');
+  assert(!/applyRendered\(/.test(loadMoreFn), 'load-more does not resend the full results payload');
+
+  /* 5. 用户态写入不重建菜单索引；已校验远程菜单不再重复 validateMenu */
+  fresh();
+  store.ensureSearchIndex();
+  const searchRows = store.getIndex().searchRows;
+  assert(searchRows && searchRows.length, 'search rows exist before a cart write');
+  store.changeCartQuantity(plain.id, '', 1);
+  assert(store.getIndex().searchRows === searchRows, 'cart save keeps the existing search index');
+  store.savePrefs(store.getPrefs());
+  assert(store.getIndex().searchRows === searchRows, 'prefs save keeps the existing search index');
+  store.addDish(plain.shopId, '索引失效菜', '推荐', '', 800);
+  assert(!store.searchIndexReady(), 'menu mutation rebuilds the dish index');
+  assert(/pickActiveMenu\(seed, readRemoteMenu\(\), true\)/.test(read('utils/store.js')), 'cached remote menu skips a second full validateMenu');
+  assertEqual(schema.pickActiveMenu(seed, Object.assign({}, seed, { version: seed.version + 1 }), true).source, 'remote', 'already-validated remote menu can be picked without revalidation');
+
+  /* 6. 云菜单 manifest 只取 version/updatedAt */
+  assert(/\.field\(\{\s*version:\s*true,\s*updatedAt:\s*true\s*\}\)/.test(read('cloudfunctions/menu/index.js')), 'menu manifest reads only version metadata');
+
+  /* 7. 隔夜未上报的离线票不能占用今天的额度 */
+  resetStorage();
+  likes.resetForTest();
+  cloudCalls.length = 0;
+  cloudHandler = (data) => (data.action === 'summary' ? { ok: true, summary: {} } : { ok: true });
+  wx.setStorageSync('hc_likes_pending', { day: '2020-01-01', votes: { 's:9': 1 } });
+  likes.resetForTest();
+  await likes.flushNow();
+  assert(!cloudCalls.some((c) => c.action === 'vote'), 'stale pending votes from a previous day are dropped on flush');
+  likes.vote('s:9', 1);
+  await likes.flushNow();
+  assert(cloudCalls.some((c) => c.action === 'vote' && (c.votes || []).some((v) => v.target === 's:9')), 'today vote still flushes after stale pending is dropped');
+  const pendingStored = wx.getStorageSync('hc_likes_pending');
+  assert(pendingStored && pendingStored.day && pendingStored.votes, 'pending votes persist with the local date');
+
+  /* 8. 零花费日趋势柱高度为 0 */
+  const now = new Date(2026, 11, 29);
+  const month = stats.buildStatsView([{
+    id: 1, date: '2026-12-29', ts: 1, name: '猪脚饭', shopName: '烧腊', hallName: '荷园', priceCents: 1800, rating: 0
+  }], { range: 'month', year: 2026, month: 12, now });
+  assert(month.trend.some((b) => b.spendCents === 0 && b.pct === 0), 'zero-spend days keep pct 0');
+  assert(month.trend.some((b) => b.spendCents > 0 && b.pct >= 8), 'positive-spend days keep a minimum visible bar');
+
+  /* 9. 滚动监听时「全部」和当前分类不会同时高亮 */
+  assert(/category === '全部' \? \(spyCategory \|\| '全部'\) : category\) === item/.test(read('pages/shop/shop.wxml')), 'scroll-spy highlights only the active category chip');
+
+  /* 10. 随机池按店铺 O(1) 查找；搜索装饰一次读取偏好 */
+  const filterSrc = read('utils/filters.js');
+  assert(/shopById\[dish\.shopId\]/.test(filterSrc), 'randomizer looks up shops in O(1)');
+  assert(/\(d\.dishes \|\| \[\]\)\.forEach\(\(dish\) => \{\s*const shop = shopById\[dish\.shopId\]/.test(filterSrc), 'randomizer walks dishes once and resolves the shop by id');
+  const pool = filters.buildRandomPool(store.load(), store.getPrefs(), { now, logs: [] });
+  assert(pool.length > 0 && pool.every((x) => store.shopById(x.shopId)), 'randomizer pool still resolves real shops');
+  assert(/decorateList\(list\) \{\s*const prefs = store\.getPrefs\(\);/.test(searchSrc), 'search decoration normalizes prefs once per list');
+
+  /* 11-15 源码与行为回归 */
+  const statsJs = read('pages/stats/stats.js');
+  assert(/onHide\(\) \{\s*this\.stopKpis\(\);/.test(statsJs) && /onUnload\(\) \{\s*this\.stopKpis\(\);/.test(statsJs), 'stats cancels KPI tweens on hide and unload');
+  assert(/kpiSpendText:[\s\S]*kpiTimes:[\s\S]*kpiAvgText:[\s\S]*kpiDailyText:/.test(statsJs), 'stats batches the four KPI values into one setData');
+  assert(/clearBudget\(\) \{[\s\S]*keyboardHeight: 0/.test(statsJs), 'clearing the budget resets keyboard height');
+
+  const feedback = require('../utils/feedback');
+  assert(!feedback.validateFeedback({ type: '其他信息纠错', shopId: 0, shopName: '店', detail: 'x' }).ok, 'client rejects non-positive shopId');
+  assert(!feedback.validateFeedback({ type: '其他信息纠错', shopId: 1.5, shopName: '店', detail: 'x' }).ok, 'client rejects non-integer shopId');
+  assert(feedback.validateFeedback({
+    type: '价格有误/涨价', shopId: 1, shopName: '店', dishName: '汤粉', suggestedPrice: ' 1400 ', detail: '涨价'
+  }).ok, 'whitespace around a fen price is trimmed before parse');
+  assert(/String\(f\.priceYuan[\s\S]*trim\(\)/.test(read('pages/shop/shop.js')), 'shop feedback trims whitespace-only price input');
+  assert(/menu_feedback'\)\.add/.test(read('cloudfunctions/feedback/index.js')), 'feedback insert stays next to the rate-limit write');
+  const feedbackFnSrc = read('cloudfunctions/feedback/index.js');
+  const txBlock = feedbackFnSrc.slice(feedbackFnSrc.indexOf('const run = async'), feedbackFnSrc.indexOf('const gated'));
+  assert(/menu_feedback_rate/.test(txBlock) && /menu_feedback'\)\.add/.test(txBlock), 'feedback insert runs inside the rate-limit transaction');
+
+  const cartWxml = read('pages/cart/cart.wxml');
+  assert(/bindtouchcancel="\{\{swipe\.touchcancel\}\}"/.test(cartWxml), 'cart swipe resets on touchcancel');
+  const swipeMod = { exports: {} };
+  new Function('module', read('pages/cart/swipe.wxs'))(swipeMod);
+  const swipe = swipeMod.exports;
+  const rows = [0, 1].map(() => {
+    const state = {};
+    return { x: 0, getDataset: () => ({ ww: 390 }), getState: () => state, setStyle(s) { this.x = Number(/-?\d+/.exec(s.transform)[0]); } };
+  });
+  const page = { selectComponent: () => rows[0], callMethod() {} };
+  const drag = (row, from, to) => {
+    const at = (x) => ({ instance: row, touches: [{ clientX: x, clientY: 300 }] });
+    swipe.touchstart(at(from), page);
+    swipe.touchmove(at(to), page);
+    swipe.touchend(at(to), page);
+  };
+  drag(rows[0], 300, 200);
+  drag(rows[1], 300, 200);
+  assert(rows[0].x === 0 && rows[1].x === -168, 'opening a second swipe row closes the previous one');
+  swipe.touchstart({ instance: rows[1], touches: [{ clientX: 200, clientY: 300 }] }, page);
+  swipe.touchmove({ instance: rows[1], touches: [{ clientX: 260, clientY: 300 }] }, page);
+  swipe.touchcancel({ instance: rows[1], touches: [{ clientX: 260, clientY: 300 }] }, page);
+  assertEqual(rows[1].x, -168, 'touchcancel restores the swipe row to its open or closed rest state');
+
+  assertEqual(share.shopSharePath(store.CUSTOM_ID_BASE, 1), share.HALLS_PATH, 'sharing a custom shop falls back to the halls page');
+  assertEqual(share.shopSharePath(1, 2, { custom: true }), share.HALLS_PATH, 'custom:true shops also avoid unreachable deep links');
+  assertEqual(share.localShopShareTitle().indexOf('华农食堂') >= 0, true, 'custom shop share uses a clear fallback title');
+
+  fresh();
+  const official = seed.shops[0];
+  assert(!store.deleteShop(official.id) && store.shopById(official.id), 'built-in shops cannot be deleted');
+  const customShop = store.addShop(1, '可删试验店', '', 1);
+  assert(store.deleteShop(customShop) && !store.shopById(customShop), 'custom shops can still be deleted');
+  assert(/finally \{\s*this\._adding = false;/.test(read('pages/shop/shop.js')), 'quickAdd releases its busy lock in finally');
+  assert(/\.page \.card \+ \.card/.test(read('pages/profile/profile.wxss')), 'profile cards keep vertical spacing');
+  assert(!/seedText/.test(read('pages/profile/profile.js')), 'export copies the seed payload without pushing it through setData');
+
+  /* 云函数：非法 shopId 与空白价格 */
+  const db = createMemoryDb();
+  const sdk = {
+    DYNAMIC_CURRENT_ENV: 'test',
+    init() {},
+    database() { return db; },
+    getWXContext() { return { OPENID: 'openid-audit-feedback' }; }
+  };
+  const orig = Module._load;
+  Module._load = function (request, parent, isMain) {
+    if (request === 'wx-server-sdk') return sdk;
+    return orig.apply(this, arguments);
+  };
+  let feedbackFn;
+  try {
+    feedbackFn = reload('../cloudfunctions/feedback/index');
+  } finally {
+    Module._load = orig;
+  }
+  const badShop = await feedbackFn.main({
+    action: 'submit', type: '其他信息纠错', shopId: -3, shopName: '店', detail: '说明文字'
+  });
+  assert(!badShop.ok, 'feedback cloud function rejects negative shopId');
+  const nanShop = await feedbackFn.main({
+    action: 'submit', type: '其他信息纠错', shopId: 'abc', shopName: '店', detail: '说明文字'
+  });
+  assert(!nanShop.ok, 'feedback cloud function rejects NaN shopId');
+  const blankPrice = await feedbackFn.main({
+    action: 'submit', type: '价格有误/涨价', shopId: 1, shopName: '店', dishName: '汤粉',
+    suggestedPrice: '   ', detail: '现场涨价'
+  });
+  assert(!blankPrice.ok, 'whitespace-only suggested price is rejected');
+
+  db.tables.menu_hot = [{ _id: 'current', version: 200, updatedAt: 9, menu: { huge: true } }];
+  Module._load = function (request, parent, isMain) {
+    if (request === 'wx-server-sdk') return sdk;
+    return orig.apply(this, arguments);
+  };
+  let menuFn;
+  try {
+    menuFn = reload('../cloudfunctions/menu/index');
+  } finally {
+    Module._load = orig;
+  }
+  const man = await menuFn.main({ action: 'manifest' });
+  assert(man.ok && man.manifest.version === 200 && man.manifest.updatedAt === 9, 'manifest returns version metadata');
+  assert(man.manifest.menu === undefined, 'manifest payload does not include the full menu document');
+
+  cloudHandler = null;
+}
+
 async function main() {
   const seed = require('../data/seed');
   validateSeed(seed);
@@ -1824,6 +2078,7 @@ async function main() {
   await testSecondReview(seed);
   testUiDetails(seed);
   testFinalReview(seed);
+  await testAuditFixes(seed);
 
   console.log('passed:', passed);
   console.log('failed:', failed);

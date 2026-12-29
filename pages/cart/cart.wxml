@@ -30,6 +30,7 @@
             bindtouchstart="{{swipe.touchstart}}"
             bindtouchmove="{{swipe.touchmove}}"
             bindtouchend="{{swipe.touchend}}"
+            bindtouchcancel="{{swipe.touchcancel}}"
             prop="{{swipeSeq}}" change:prop="{{swipe.closeRow}}"
           >
             <view class="check {{item.done ? 'on' : ''}}"

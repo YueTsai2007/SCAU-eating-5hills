@@ -20,8 +20,13 @@ async function readCurrent() {
   return res && res.data ? res.data : null;
 }
 
+async function readManifest() {
+  const res = await db.collection('menu_hot').doc('current').field({ version: true, updatedAt: true }).get();
+  return res && res.data ? res.data : null;
+}
+
 async function manifest() {
-  const doc = await readCurrent();
+  const doc = await readManifest();
   if (!doc || !doc.version) return fail('暂无云端菜单');
   return { ok: true, manifest: { version: doc.version, updatedAt: doc.updatedAt || 0 } };
 }

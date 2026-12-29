@@ -199,11 +199,12 @@ function readRemoteMenu() {
 }
 
 function activeMenu() {
-  return menuSchema.pickActiveMenu(seed, readRemoteMenu()).menu;
+  /* readRemoteMenu 已校验过缓存菜单，这里不再对整份 300KB+ 数据包重复 validateMenu */
+  return menuSchema.pickActiveMenu(seed, readRemoteMenu(), true).menu;
 }
 
 function menuInfo() {
-  const picked = menuSchema.pickActiveMenu(seed, readRemoteMenu());
+  const picked = menuSchema.pickActiveMenu(seed, readRemoteMenu(), true);
   return {
     version: picked.version,
     source: picked.source,
@@ -585,13 +586,22 @@ function load() {
   return d;
 }
 
-function save(d) {
+function persistUser(d) {
   cache = d;
-  rebuildIndex(d);
   bumpRevision();
   try {
     wx.setStorageSync(DATA_KEY, extractUserState(d));
   } catch (e) { /* 存储失败时仍保留内存数据，避免页面直接崩溃 */ }
+}
+
+/** 清单、偏好、订单等用户态写入：菜单没变，保留已建好的店铺/菜品索引和搜索行。 */
+function saveUser(d) {
+  persistUser(d);
+}
+
+function save(d) {
+  rebuildIndex(d);
+  persistUser(d);
 }
 
 function resetCache() {
@@ -770,14 +780,18 @@ function deleteDish(dishId) {
   return true;
 }
 
+/** 只能删除本机新增的店铺；官方菜单条目返回 false。 */
 function deleteShop(shopId) {
   const d = load();
+  const shop = shopById(shopId);
+  if (!shop || !shop.custom) return false;
   forgetItems(d, 'dishes', d.dishes.filter((x) => x.shopId === shopId).map((x) => x.id));
   forgetItems(d, 'shops', [shopId]);
   d.shops = d.shops.filter((s) => s.id !== shopId);
   d.dishes = d.dishes.filter((x) => x.shopId !== shopId);
   d.cart = d.cart.filter((l) => l.shopId !== shopId);
   save(d);
+  return true;
 }
 
 function addDish(shopId, name, category, description, priceCents) {
@@ -803,7 +817,7 @@ function changeCartQuantity(dishId, note, delta, sizeName) {
   const quantity = (idx >= 0 ? d.cart[idx].quantity : 0) + delta;
   if (quantity <= 0) {
     if (idx >= 0) d.cart.splice(idx, 1);
-    save(d);
+    saveUser(d);
     return;
   }
   const dish = dishById(dishId);
@@ -836,7 +850,7 @@ function changeCartQuantity(dishId, note, delta, sizeName) {
       persistEatLogs(logs);
     }
   }
-  save(d);
+  saveUser(d);
 }
 
 /**
@@ -880,7 +894,8 @@ function toggleCartDone(dishId, note, sizeName) {
           removed = true;
         }
       }
-      if (!removed) {
+      /* 旧数据没有记录 id 时才按同菜匹配；已有 id 但记录已被统计页删掉时，不能误删更早的同菜记录 */
+      if (!removed && !line.eatLogId) {
         for (let i = logs.length - 1; i >= 0; i--) {
           const x = logs[i];
           if (x.dishId === dishId && (x.note || '') === (note || '') && (x.size || '') === size) {
@@ -892,7 +907,7 @@ function toggleCartDone(dishId, note, sizeName) {
       delete line.eatLogId;
       persistEatLogs(logs);
     }
-    save(d);
+    saveUser(d);
   }
 }
 
@@ -954,7 +969,7 @@ function deleteEatLog(id) {
 function clearDoneCartLines() {
   const d = load();
   d.cart = d.cart.filter((l) => !l.done);
-  save(d);
+  saveUser(d);
 }
 
 /* ---------------- 订单 ---------------- */
@@ -976,7 +991,7 @@ function placeOrder() {
     }))
   });
   d.cart = [];
-  save(d);
+  saveUser(d);
   return id;
 }
 
@@ -1168,7 +1183,7 @@ function setImageId(entity, id, imageId) {
   const item = entity === 'shops' ? shopById(id) : dishById(id);
   if (item) {
     item.imageId = imageId;
-    save(d);
+    saveUser(d);
   }
 }
 
@@ -1182,7 +1197,7 @@ function getPrefs() {
 function savePrefs(prefs) {
   const d = load();
   d.prefs = prefsUtil.normalizePrefs(prefs);
-  save(d);
+  saveUser(d);
   return d.prefs;
 }
 

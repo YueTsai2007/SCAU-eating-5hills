@@ -123,15 +123,18 @@ Page({
     const hall = shop.hallId ? store.hallById(shop.hallId) : null;
     const dishId = res && res.from === 'button' ? Number(res.target.dataset.dishId) || 0 : 0;
     const dish = dishId ? store.dishById(dishId) : null;
+    const path = share.shopSharePath(this.data.shopId, dishId, shop);
     return {
-      title: share.mealShareTitle({
-        hallName: hall ? hall.name : '',
-        floor: shop.floor || this.data.floorId,
-        shopName: shop.name || this.data.shopName,
-        dishName: dish ? dish.name : '菜单',
-        priceCents: dish ? dish.price : 0
-      }),
-      path: share.shopSharePath(this.data.shopId, dishId)
+      title: path === share.HALLS_PATH
+        ? share.localShopShareTitle()
+        : share.mealShareTitle({
+          hallName: hall ? hall.name : '',
+          floor: shop.floor || this.data.floorId,
+          shopName: shop.name || this.data.shopName,
+          dishName: dish ? dish.name : '菜单',
+          priceCents: dish ? dish.price : 0
+        }),
+      path
     };
   },
 
@@ -625,16 +628,19 @@ Page({
       return;
     }
     this._adding = true;
-    sync.markLocalChange();
-    store.addToCart(id, '', 1);
-    motion.hapticLight();
-    this.markAdded(id);
-    this.patchDishRow(id, { inCart: store.cartCountOfDish(id) });
-    try { getApp().bumpCartBadge(); } catch (err) { /* 非页面栈时忽略 */ }
-    sync.scheduleSync();
-    if (dish && !dish.price) this.warnMarketPrice(0);
-    else wx.showToast({ title: '已存入想吃清单', icon: 'success' });
-    this._adding = false;
+    try {
+      sync.markLocalChange();
+      store.addToCart(id, '', 1);
+      motion.hapticLight();
+      this.markAdded(id);
+      this.patchDishRow(id, { inCart: store.cartCountOfDish(id) });
+      try { getApp().bumpCartBadge(); } catch (err) { /* 非页面栈时忽略 */ }
+      sync.scheduleSync();
+      if (dish && !dish.price) this.warnMarketPrice(0);
+      else wx.showToast({ title: '已存入想吃清单', icon: 'success' });
+    } finally {
+      this._adding = false;
+    }
   },
 
   /* ----- 添加菜品 ----- */
@@ -843,7 +849,8 @@ Page({
       wx.showToast({ title: '店铺不存在，无法上报', icon: 'none' });
       return;
     }
-    const priceCents = f.priceYuan === '' ? null : Math.round(parseFloat(f.priceYuan) * 100);
+    const priceYuan = String(f.priceYuan == null ? '' : f.priceYuan).trim();
+    const priceCents = priceYuan === '' ? null : Math.round(parseFloat(priceYuan) * 100);
     this.setData({ feedbackSubmitting: true });
     wx.showLoading({ title: '提交中', mask: true });
     feedback.submit({

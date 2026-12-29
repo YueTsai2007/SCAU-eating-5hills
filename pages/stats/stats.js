@@ -72,7 +72,19 @@ Page({
     this._layoutOff = layout.onWindowResize(() => this.applyLayout());
   },
 
+  stopKpis() {
+    if (this._kpiCancel) {
+      this._kpiCancel();
+      this._kpiCancel = null;
+    }
+  },
+
+  onHide() {
+    this.stopKpis();
+  },
+
   onUnload() {
+    this.stopKpis();
     if (this._layoutOff) {
       this._layoutOff();
       this._layoutOff = null;
@@ -166,23 +178,19 @@ Page({
     const fromAvg = this._kpiAvg || 0;
     const fromDaily = this._kpiDaily || 0;
     const opts = { reducedMotion: reduced };
-    const c1 = tween.tweenNumber(fromSpend, spendTo, 200, (v) => {
-      this.setData({ kpiSpendText: tween.formatTweenMoney(v) });
-    }, opts);
-    const c2 = tween.tweenNumber(fromTimes, timesTo, 200, (v) => {
-      this.setData({ kpiTimes: Math.round(v) });
-    }, opts);
-    const c3 = tween.tweenNumber(fromAvg, avgTo, 200, (v) => {
-      this.setData({ kpiAvgText: kpis && kpis.avgMealText === '—' ? '—' : tween.formatTweenMoney(v) });
-    }, opts);
-    const c4 = tween.tweenNumber(fromDaily, dailyTo, 200, (v) => {
-      this.setData({ kpiDailyText: kpis && kpis.dailyAvgText === '—' ? '—' : tween.formatTweenMoney(v) });
+    const cancel = tween.tweenNumber(0, 1, 200, (p) => {
+      this.setData({
+        kpiSpendText: tween.formatTweenMoney(fromSpend + (spendTo - fromSpend) * p),
+        kpiTimes: Math.round(fromTimes + (timesTo - fromTimes) * p),
+        kpiAvgText: kpis && kpis.avgMealText === '—' ? '—' : tween.formatTweenMoney(fromAvg + (avgTo - fromAvg) * p),
+        kpiDailyText: kpis && kpis.dailyAvgText === '—' ? '—' : tween.formatTweenMoney(fromDaily + (dailyTo - fromDaily) * p)
+      });
     }, opts);
     this._kpiSpend = spendTo;
     this._kpiTimes = timesTo;
     this._kpiAvg = avgTo;
     this._kpiDaily = dailyTo;
-    this._kpiCancel = () => { c1(); c2(); c3(); c4(); };
+    this._kpiCancel = cancel;
   },
 
   parseYuan(text) {
@@ -278,7 +286,7 @@ Page({
     if (this.data.range === 'week') prefs.budget.weekCents = 0;
     else prefs.budget.monthCents = 0;
     store.savePrefs(prefs);
-    this.setData({ budgetDraft: '', showBudget: false });
+    this.setData({ budgetDraft: '', showBudget: false, keyboardHeight: 0 });
     this.refresh(true);
   },
 

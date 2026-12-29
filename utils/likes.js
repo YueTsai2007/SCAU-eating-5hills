@@ -17,7 +17,7 @@ const layout = require('./layout');
 
 const SUMMARY_KEY = 'hc_likes_summary';   // { fetchedAt, day, data: { 's:87': {up,down}, ... } }
 const MY_VOTES_KEY = 'hc_my_votes';       // { day: '2026-12-09', votes: { 'd:833': 1 | -1 } }
-const PENDING_KEY = 'hc_likes_pending';   // { target: value }
+const PENDING_KEY = 'hc_likes_pending';   // { day: 'YYYY-MM-DD', votes: { target: value } }
 const VOTER_KEY = 'hc_voter_id';
 const SUMMARY_TTL = 24 * 60 * 60 * 1000;
 const FLUSH_DELAY = 30 * 1000;
@@ -36,6 +36,7 @@ let _myVotes = null;      // 内存缓存（当天）
 let _myVotesDay = '';     // _myVotes 对应的日期
 let _summary = null;      // 内存缓存 { fetchedAt, day, data }，data 为服务端原始计数
 let _pending = null;      // 待上报 map target -> value
+let _pendingDay = '';     // _pending 对应的本地日期
 let _flushTimer = null;
 let _fetching = null;     // 进行中的 summary 拉取 Promise
 let _flushing = null;     // 进行中的上报 Promise
@@ -119,15 +120,28 @@ function saveMyVotes() {
   bumpRevision();
 }
 
+function votesFromStoredPending(stored, day) {
+  if (!stored || typeof stored !== 'object') return {};
+  if (stored.day || stored.votes) {
+    if (stored.day !== day || !stored.votes || typeof stored.votes !== 'object') return {};
+    return stored.votes;
+  }
+  /* 旧格式没有日期：升级当天先收下，跨天后由 day 字段丢掉 */
+  return stored;
+}
+
 function pendingMap() {
-  if (_pending) return _pending;
+  const day = today();
+  if (_pending && _pendingDay === day) return _pending;
   const stored = wx.getStorageSync(PENDING_KEY);
-  _pending = stored && typeof stored === 'object' ? stored : {};
+  _pending = votesFromStoredPending(stored, day);
+  _pendingDay = day;
+  if (stored && stored.day && stored.day !== day) savePending();
   return _pending;
 }
 
 function savePending() {
-  try { wx.setStorageSync(PENDING_KEY, _pending || {}); } catch (e) { /* ignore */ }
+  try { wx.setStorageSync(PENDING_KEY, { day: today(), votes: _pending || {} }); } catch (e) { /* ignore */ }
 }
 
 /* ---------- 汇总（每日一次） ---------- */
@@ -299,7 +313,8 @@ function takeBatch() {
   return batch;
 }
 
-function restoreBatch(batch) {
+function restoreBatch(batch, batchDay) {
+  if (batchDay && batchDay !== today()) return;
   const pending = pendingMap();
   Object.keys(batch).forEach((k) => {
     if (pending[k] === undefined) pending[k] = batch[k];
@@ -330,6 +345,8 @@ function markIncluded(batch) {
 function flush() {
   if (_flushTimer) { clearTimeout(_flushTimer); _flushTimer = null; }
   if (_flushing) return _flushing;
+  pendingMap();
+  const batchDay = today();
   const batch = takeBatch();
   if (!batch) return Promise.resolve();
   const payload = Object.keys(batch).map((target) => ({ target, value: batch[target] }));
@@ -338,7 +355,7 @@ function flush() {
     _flushing = null;
     if (Object.keys(pendingMap()).length) return flush();
   }).catch(() => {
-    restoreBatch(batch);
+    restoreBatch(batch, batchDay);
     _flushing = null;
   });
   return _flushing;
@@ -353,6 +370,7 @@ function resetForTest() {
   _myVotesDay = '';
   _summary = null;
   _pending = null;
+  _pendingDay = '';
   _fetching = null;
   _flushing = null;
   _revision = 0;

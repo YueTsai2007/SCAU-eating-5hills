@@ -196,7 +196,7 @@ function buildTrend(range, bounds, byDate, byMonth, year, month) {
     count: b.count,
     spendCents: b.spendCents,
     valueText: b.spendCents ? yuanGlance(b.spendCents) : '',
-    pct: peak ? Math.max(8, Math.round((b.spendCents * 100) / peak)) : 0,
+    pct: !peak || !b.spendCents ? 0 : Math.max(8, Math.round((b.spendCents * 100) / peak)),
     peak: peak > 0 && b.spendCents === peak
   }));
 }

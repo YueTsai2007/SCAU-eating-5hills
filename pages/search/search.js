@@ -136,12 +136,12 @@ Page({
     return { priceBand: this.data.priceBand, tag: this.data.tag };
   },
 
-  decorateItem(item) {
-    const prefs = store.getPrefs();
+  decorateItem(item, prefs) {
+    const p = prefs || store.getPrefs();
     const kw = this.data.kw;
     return Object.assign({}, item, {
-      mark: prefsUtil.markOf(prefs, 'dishes', item.dishId),
-      note: prefsUtil.noteOf(prefs, 'dishes', item.dishId),
+      mark: prefsUtil.markOf(p, 'dishes', item.dishId),
+      note: prefsUtil.noteOf(p, 'dishes', item.dishId),
       nameSegs: highlight.splitHighlight(item.name, kw),
       shopSegs: highlight.splitHighlight(item.shopName, kw),
       price: format.priceParts(item.priceText)
@@ -149,7 +149,8 @@ Page({
   },
 
   decorateList(list) {
-    return (list || []).map((item) => this.decorateItem(item));
+    const prefs = store.getPrefs();
+    return (list || []).map((item) => this.decorateItem(item, prefs));
   },
 
   decorateResults() {
@@ -327,10 +328,32 @@ Page({
     if (this.data.loadingMore) return;
     this.setData({ loadingMore: true }, () => {
       const batch = all.slice(start, start + this.SEARCH_PAGE);
-      const patch = { hasMore: start + batch.length < all.length, loadingMore: false };
+      const nextLen = start + batch.length;
+      const hasMore = nextLen < all.length;
+      const windowed = windowing.shouldWindow(nextLen);
+      const patch = { hasMore, loadingMore: false, windowed };
       batch.forEach((item, i) => { patch['results[' + (start + i) + ']'] = item; });
+      if (windowed) {
+        const nextResults = this.data.results.concat(batch);
+        const nextChunks = this.sizeChunks(windowing.carryVisibility(
+          windowing.chunkList(nextResults, windowing.CHUNK_SIZE),
+          this.data.chunks
+        ));
+        if (!this.data.windowed || !(this.data.chunks && this.data.chunks.length)) {
+          patch.chunks = nextChunks;
+        } else {
+          const prev = this.data.chunks;
+          nextChunks.forEach((c, i) => {
+            const old = prev[i];
+            if (!old || old.count !== c.count || old.height !== c.height) patch['chunks[' + i + ']'] = c;
+          });
+        }
+      } else if (this.data.chunks && this.data.chunks.length) {
+        patch.chunks = [];
+      }
       this.setData(patch, () => {
-        this.applyRendered(this.data.results, this.data.results.length < all.length);
+        if (windowed) this.bindWindow();
+        else this.disconnectWindow();
       });
     });
   },

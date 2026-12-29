@@ -27,7 +27,8 @@ function today() {
 
 function validate(event) {
   if (TYPES.indexOf(event.type) < 0) return fail('上报类型无效');
-  if (!event.shopId || !event.shopName) return fail('缺少店铺信息');
+  const shopId = Number(event.shopId);
+  if (!Number.isInteger(shopId) || shopId <= 0 || !event.shopName) return fail('缺少店铺信息');
   const detail = String(event.detail || '').trim();
   if (!detail) return fail('请填写说明');
   if (detail.length > DETAIL_MAX) return fail('说明过长');
@@ -38,8 +39,9 @@ function validate(event) {
     return fail('请选择或填写菜品');
   }
   let suggestedPrice = null;
-  if (event.suggestedPrice !== undefined && event.suggestedPrice !== null && event.suggestedPrice !== '') {
-    const n = Number(event.suggestedPrice);
+  const priceRaw = event.suggestedPrice;
+  if (priceRaw !== undefined && priceRaw !== null && String(priceRaw).trim() !== '') {
+    const n = Number(String(priceRaw).trim());
     if (!isFinite(n) || n < 0 || n > PRICE_MAX || Math.floor(n) !== n) return fail('价格无效');
     suggestedPrice = n;
   }
@@ -49,7 +51,7 @@ function validate(event) {
     value: {
       type: event.type,
       hallId: Number(event.hallId) || 0,
-      shopId: Number(event.shopId) || 0,
+      shopId,
       shopName: String(event.shopName).slice(0, NAME_MAX),
       dishId: event.dishId ? Number(event.dishId) : 0,
       dishName,
@@ -89,6 +91,12 @@ async function submit(event, openid) {
     await tx.collection('menu_feedback_rate').doc(rateId).set({
       data: { openid, day, count: (rate.count || 0) + 1, lastAt: now }
     });
+    const row = Object.assign({}, checked.value, {
+      status: 'pending',
+      openid,
+      createdAt: now
+    });
+    await tx.collection('menu_feedback').add({ data: row });
     return { ok: true };
   };
 
@@ -96,13 +104,6 @@ async function submit(event, openid) {
     ? await db.runTransaction(run)
     : await run(db);
   if (!gated || !gated.ok) return gated || fail('提交失败');
-
-  const row = Object.assign({}, checked.value, {
-    status: 'pending',
-    openid,
-    createdAt: now
-  });
-  await db.collection('menu_feedback').add({ data: row });
   return { ok: true };
 }
 
