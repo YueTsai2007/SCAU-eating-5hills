@@ -102,8 +102,19 @@
 @media (min-width: 600px) {
   .tab-icon { font-size: 22px; }
   .tab-text { font-size: 13px; }
+  .tab-text { margin-top: 1px; }
   .tab-item { padding: 8px 0 6px; min-height: 48px; }
-  .tab-badge { font-size: 10px; min-width: 16px; height: 16px; line-height: 16px; }
+  .tab-item.active { transform: translateY(-2px); }
+  .tab-badge {
+    top: -4px;
+    right: -14px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    line-height: 16px;
+    font-size: 10px;
+    box-sizing: border-box;
+  }
 }
 
 @media (min-width: 640px) {
@@ -117,7 +128,8 @@
     border-radius: 999px;
     border-top: none;
     padding-bottom: 0;
-    overflow: hidden;
+    box-sizing: border-box;
+    overflow: visible;
   }
 }
 

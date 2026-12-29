@@ -1,4 +1,13 @@
+:host {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+}
+
 .dish-card {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
   display: flex;
   align-items: center;
   position: relative;
@@ -191,14 +200,17 @@
 .mark-mini.fav { background: #F6EBD3; color: #8A5A12; }
 .mark-mini.ban { background: #F6EEEE; color: #A15A52; }
 
+/* style v2 给未声明 size 的 button 固定 184px 宽并水平居中，选择器优先级压不过，只能 !important */
 .share-mini {
-  margin: 0;
+  width: auto !important;
+  margin: 0 !important;
   line-height: 1.4;
   border: none;
 }
 .share-mini::after { border: none; }
 
-.add-btn {
+/* 类名写两遍：基础库的 wx-button[size=mini] 比单个类优先，会改掉 display、字号和内边距 */
+.add-btn.add-btn {
   width: 88rpx;
   height: 88rpx;
   min-height: 88rpx;
@@ -227,22 +239,6 @@
   100% { transform: scale(1); }
 }
 
-@media (min-width: 600px) {
-  .dish-card { border-radius: 16px; padding: 12px; margin-bottom: 10px; }
-  .dish-img { width: 84px; height: 84px; border-radius: 14px; }
-  .dish-name { font-size: 15px; }
-  .dish-desc, .dish-incart, .dish-note, .mark-mini { font-size: 12px; }
-  .price-int { font-size: 17px; }
-  .add-btn { width: 40px; height: 40px; min-height: 40px; font-size: 22px; }
-  .vote-seg { font-size: 12px; min-height: 32px; padding: 4px 10px; }
-}
-
-@media (max-width: 360px) {
-  .dish-img { width: 148rpx; height: 148rpx; }
-  .dish-name { font-size: 28rpx; }
-  .mark-mini { padding: 8rpx 12rpx; font-size: 20rpx; }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .dish-card,
   .dish-card.just-added,
@@ -252,4 +248,44 @@
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* 选择器带上 .dish-card 前缀：店铺页样式里有同名 rpx 规则，靠优先级而不是加载顺序取胜 */
+@media (min-width: 600px) {
+  .dish-card.dish-card { border-radius: 16px; padding: 12px; margin-bottom: 10px; }
+  .dish-card .dish-img { width: 76px; height: 76px; border-radius: 12px; }
+  .dish-card .dish-ph-txt { font-size: 12px; padding: 0 5px; }
+  .dish-card .dish-info { margin-left: 12px; }
+  .dish-card .dish-name { font-size: 15px; line-height: 1.4; }
+  .dish-card .dish-desc { font-size: 12px; margin-top: 2px; }
+  .dish-card .dish-price { font-size: 12px; margin-top: 4px; }
+  .dish-card .price-yen,
+  .dish-card .price-dec,
+  .dish-card .price-suffix { font-size: 12px; }
+  .dish-card .price-yen { margin-right: 1px; }
+  .dish-card .price-int { font-size: 17px; }
+  .dish-card .hit { min-width: 40px; min-height: 32px; box-sizing: border-box; }
+  .dish-card .vote-bar.sm { margin-top: 6px; padding: 1px 3px; }
+  .dish-card .vote-bar.sm .vote-seg { font-size: 12px; min-height: 32px; padding: 4px 10px; gap: 4px; }
+  .dish-card .vote-bar.sm .vote-ico { width: 14px; height: 14px; }
+  .dish-card .vote-bar.sm .vote-sep { height: 12px; }
+  .dish-card .dish-incart { font-size: 12px; margin-top: 4px; }
+  .dish-card .dish-note { font-size: 12px; margin: 6px 0 0; padding: 4px 8px; border-radius: 8px; }
+  .dish-card .dish-marks { gap: 6px; margin-top: 6px; }
+  .dish-card .mark-mini { font-size: 12px; padding: 4px 8px; }
+  .dish-card .add-btn {
+    width: 40px;
+    height: 40px;
+    min-height: 40px;
+    margin-left: 8px;
+    padding: 0;
+    font-size: 22px;
+    line-height: 1;
+  }
+}
+
+@media (max-width: 360px) {
+  .dish-img { width: 148rpx; height: 148rpx; }
+  .dish-name { font-size: 28rpx; }
+  .mark-mini { padding: 8rpx 12rpx; font-size: 20rpx; }
 }

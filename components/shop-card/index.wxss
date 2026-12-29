@@ -1,3 +1,9 @@
+:host {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+}
+
 .shop-card {
   display: flex;
   align-items: center;
@@ -116,34 +122,6 @@
   justify-content: center;
 }
 
-@media (min-width: 600px) {
-  .shop-card {
-    border-radius: 18px;
-    padding: 12px;
-    margin-bottom: 10px;
-  }
-  .thumb-wrap, .thumb {
-    width: 72px;
-    height: 72px;
-    border-radius: 14px;
-  }
-  .shop-ph-txt { font-size: 20px; }
-  .shop-name { font-size: 15px; }
-  .shop-desc, .shop-meta { font-size: 12px; }
-  .floor-badge { font-size: 11px; }
-  .info { margin: 0 10px 0 12px; }
-}
-
-@media (min-width: 900px) {
-  .shop-card { padding: 14px; }
-}
-
-@media (max-width: 360px) {
-  .shop-card { padding: 18rpx; }
-  .thumb-wrap, .thumb { width: 120rpx; height: 120rpx; }
-  .shop-name { font-size: 28rpx; }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .shop-card,
   .thumb,
@@ -152,4 +130,34 @@
     transition: none !important;
   }
   .thumb { opacity: 1; }
+}
+
+/* 选择器带上 .shop-card 前缀：页面样式里有同名 rpx 规则，靠优先级而不是加载顺序取胜 */
+@media (min-width: 600px) {
+  .shop-card.shop-card {
+    border-radius: 16px;
+    padding: 12px;
+    margin-bottom: 10px;
+    box-sizing: border-box;
+    min-width: 0;
+  }
+  .shop-card .thumb-wrap,
+  .shop-card .thumb {
+    width: 72px;
+    height: 72px;
+    border-radius: 14px;
+  }
+  .shop-card .shop-ph-txt { font-size: 20px; }
+  .shop-card .info { margin: 0 8px 0 12px; }
+  .shop-card .shop-name { font-size: 15px; }
+  .shop-card .shop-desc { font-size: 12px; margin-top: 4px; }
+  .shop-card .shop-meta { font-size: 12px; margin-top: 6px; }
+  .shop-card .floor-badge { font-size: 11px; padding: 1px 6px; margin-left: 6px; border-radius: 5px; }
+  .shop-card .hit { min-width: 40px; min-height: 40px; }
+}
+
+@media (max-width: 360px) {
+  .shop-card { padding: 18rpx; }
+  .thumb-wrap, .thumb { width: 120rpx; height: 120rpx; }
+  .shop-name { font-size: 28rpx; }
 }

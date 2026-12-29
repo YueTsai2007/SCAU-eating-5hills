@@ -11,7 +11,7 @@
     catchtap="noop"
   >
     <view class="sheet-grabber"></view>
-    <scroll-view class="sheet-body" scroll-y enhanced show-scrollbar="{{false}}" bindscroll="onInnerScroll">
+    <scroll-view class="sheet-body" style="{{keyboardHeight ? 'max-height: calc(70vh - ' + keyboardHeight + 'px);' : ''}}" scroll-y enhanced show-scrollbar="{{false}}" bindscroll="onInnerScroll">
       <slot></slot>
     </scroll-view>
   </view>
