@@ -187,36 +187,41 @@ function todayKey(now) {
 }
 
 /**
- * 月视图 28–31 根柱时疏化数值标签，避免互相重叠。
- * 始终保留峰值、今天/最近有数据的柱、首尾、等距高亮，以及当前点中的柱。
+ * 月视图 28–31 根柱时疏化数值标签。
+ * 一个「¥46.00」大约占 3–4 根柱宽，任意两个标签至少隔 TREND_LABEL_GAP 根柱，才不会叠在一起。
+ * 名额按优先级分配：点中的柱 > 峰值 > 今天 > 最近有花费的柱 > 等距补位；离已选标签太近的让位。
+ * showLabel 标记每 5 天一个的日期刻度，供宽屏整月不滚动时使用。
  */
+const TREND_DENSE_FROM = 20;
+const TREND_LABEL_GAP = 5;
+
+function pickTrendLabels(list, activeKey, today) {
+  const picked = [];
+  const tryPick = (i) => {
+    if (i < 0 || !list[i] || !list[i].valueText) return;
+    if (picked.every((p) => Math.abs(p - i) >= TREND_LABEL_GAP)) picked.push(i);
+  };
+  if (activeKey) tryPick(list.findIndex((b) => b && b.key === activeKey));
+  list.forEach((b, i) => { if (b && b.peak) tryPick(i); });
+  if (today) tryPick(list.findIndex((b) => b && b.key === today));
+  for (let i = list.length - 1; i >= 0; i--) {
+    if (list[i] && list[i].valueText) { tryPick(i); break; }
+  }
+  list.forEach((b, i) => tryPick(i));
+  return picked;
+}
+
 function thinTrendLabels(bars, opts) {
   const list = Array.isArray(bars) ? bars : [];
   const options = opts || {};
-  const dense = list.length >= 20;
   const activeKey = options.activeKey || '';
-  const today = options.todayKey || '';
-  let latestIdx = -1;
-  for (let i = list.length - 1; i >= 0; i--) {
-    if (list[i] && (list[i].spendCents || list[i].valueText)) {
-      latestIdx = i;
-      break;
-    }
-  }
-  if (latestIdx < 0) latestIdx = list.length - 1;
-  const step = list.length >= 28 ? 5 : 4;
+  const dense = list.length >= TREND_DENSE_FROM;
+  const picked = dense ? pickTrendLabels(list, activeKey, options.todayKey || '') : null;
   return list.map((bar, i) => {
     const item = bar || {};
-    const show = !dense
-      || !!item.peak
-      || (today && item.key === today)
-      || (activeKey && item.key === activeKey)
-      || i === latestIdx
-      || i === 0
-      || i === list.length - 1
-      || (i % step === 0);
     return Object.assign({}, item, {
-      showValue: !!(show && item.valueText),
+      showValue: !!item.valueText && (!dense || picked.indexOf(i) >= 0),
+      showLabel: !dense || i % 5 === 0,
       active: !!(activeKey && item.key === activeKey)
     });
   });
@@ -255,6 +260,7 @@ function withTimeout(promise, ms, message) {
 module.exports = {
   CLOUD_TIMEOUT_MS,
   EDGE_GUARD_PX,
+  TREND_LABEL_GAP,
   DEFAULT_WINDOW,
   getWindowInfo,
   getMenuButton,

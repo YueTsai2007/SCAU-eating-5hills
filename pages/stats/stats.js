@@ -50,7 +50,7 @@ Page({
   applyTrendLabels(trend, activeKey) {
     return layout.thinTrendLabels(trend || [], {
       todayKey: layout.todayKey(new Date()),
-      activeKey: activeKey || this.data.trendActiveKey || ''
+      activeKey: activeKey || ''
     });
   },
 

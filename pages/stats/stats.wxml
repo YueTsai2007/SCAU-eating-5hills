@@ -43,7 +43,7 @@
       </view>
     </block>
 
-    <view class="bento-mid">
+    <view class="bento-mid {{range === 'all' || empty ? 'solo' : ''}}">
     <view class="budget-card" wx:if="{{range !== 'all'}}">
       <view class="panel-title">{{range === 'week' ? '本周餐费预算' : '本月餐费预算'}}</view>
       <view wx:if="{{budget.enabled}}">
@@ -69,7 +69,7 @@
               <view class="bar-track">
                 <view class="bar-fill {{item.peak ? 'peak' : ''}} {{chartPlay ? 'play' : ''}}" style="transform: scaleY({{item.pct / 100}}); animation-delay: {{index * 24}}ms;"></view>
               </view>
-              <view class="bar-label">{{item.label}}</view>
+              <view class="bar-label {{item.showLabel ? '' : 'minor'}}">{{item.label}}</view>
             </view>
           </view>
         </scroll-view>
@@ -94,7 +94,7 @@
         <view wx:if="{{kpis.hint}}" class="insight-hint">{{kpis.hint}}</view>
       </view>
 
-      <view class="bento-bottom">
+      <view class="bento-bottom {{halls.length ? '' : 'solo'}}">
       <view class="panel" wx:if="{{halls.length}}">
         <view class="panel-title">食堂分布</view>
         <view class="dist-row" wx:for="{{halls}}" wx:key="name">
@@ -195,7 +195,7 @@
     <view class="modal-title">{{range === 'week' ? '本周餐费预算' : '本月餐费预算'}}</view>
     <view class="muted">预算只保存在本机，用来提醒这周/这月还能花多少。</view>
     <input class="budget-input" type="digit" value="{{budgetDraft}}" placeholder="输入预算金额，如 600" bindinput="onBudgetInput" adjust-position="{{false}}" cursor-spacing="48" bindkeyboardheightchange="onSheetKeyboard" />
-    <view class="row" style="margin-top: 24rpx;">
+    <view class="row sheet-actions">
       <button class="btn btn-ghost grow" bindtap="closeBudget">取消</button>
       <view class="gap"></view>
       <button class="btn btn-primary grow" bindtap="saveBudget">保存</button>
