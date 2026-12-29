@@ -7,6 +7,11 @@ const BASE = '/images/food/';
 
 /* 店名关键词 -> 大类（按优先级顺序匹配） */
 const NAME_RULES = [
+  ['拌面', 'noodle-mix'],
+  ['炒面', 'noodle-mix'],
+  ['炒粉', 'noodle-mix'],
+  ['面包', 'baozi'],
+  ['面点', 'baozi'],
   ['肠粉', 'changfen'],
   ['粥', 'congee'],
   ['汤粉', 'noodle-soup'],
@@ -53,9 +58,6 @@ const NAME_RULES = [
   ['奶茶', 'dessert'],
   ['沙拉', 'salad'],
   ['轻食', 'salad'],
-  ['拌面', 'noodle-mix'],
-  ['炒粉', 'noodle-mix'],
-  ['炒面', 'noodle-mix'],
   ['炒饭', 'rice'],
   ['煲仔饭', 'rice'],
   ['盖浇', 'rice'],

@@ -192,7 +192,9 @@ Page({
   },
 
   openBudget() {
-    this.setData({ showBudget: true, budgetDraft: this.data.budgetDraft });
+    const saved = store.getPrefs().budget;
+    const cents = this.data.range === 'week' ? saved.weekCents : saved.monthCents;
+    this.setData({ showBudget: true, budgetDraft: cents ? String(cents / 100) : '' });
   },
 
   closeBudget() {
