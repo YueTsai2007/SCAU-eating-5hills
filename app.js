@@ -39,7 +39,10 @@ App({
       this.notify();
     });
     store.init();
-    menuSync.checkInBackground();
+    /* 新菜单生效后让当前页面重新取数，否则首页会一直停在旧店铺列表 */
+    menuSync.checkInBackground().then((res) => {
+      if (res && res.applied) this.notify();
+    });
     /* 空闲时再预热搜索小写索引，避免拖慢冷启动 */
     setTimeout(() => {
       try { store.ensureSearchIndex(); } catch (e) { /* 预热失败不影响浏览 */ }

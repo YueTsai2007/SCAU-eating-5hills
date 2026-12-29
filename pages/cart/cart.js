@@ -59,9 +59,7 @@ Page({
     this.refresh();
     this.unsubscribe();
     this._unsub = getApp().subscribe(() => this.refresh(true));
-    if (typeof this.getTabBar === 'function' && this.getTabBar() && this.getTabBar().syncCart) {
-      this.getTabBar().syncCart();
-    }
+    this.syncBadge();
   },
 
   onHide() { this.unsubscribe(); },
@@ -115,6 +113,12 @@ Page({
     const count = d.cart.reduce((s, l) => s + l.quantity, 0);
     const doneCount = d.cart.filter((l) => l.done).reduce((s, l) => s + l.quantity, 0);
     this.setData({ groups, count, doneCount });
+    this.syncBadge();
+  },
+
+  syncBadge() {
+    const bar = typeof this.getTabBar === 'function' ? this.getTabBar() : null;
+    if (bar && bar.syncCart) bar.syncCart();
   },
 
   adjust(e) {

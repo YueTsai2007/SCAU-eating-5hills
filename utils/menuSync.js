@@ -80,7 +80,7 @@ function checkForUpdate(opts) {
 }
 
 function checkInBackground() {
-  checkForUpdate({ force: false }).catch(() => {});
+  return checkForUpdate({ force: false }).catch(() => ({ ok: false }));
 }
 
 function resetForTest() {
