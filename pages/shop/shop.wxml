@@ -6,13 +6,24 @@
 
   <!-- 顶栏：返回 + 店铺信息 + 添加菜品 -->
   <view class="topbar">
-    <view class="back" bindtap="goBack">‹</view>
+    <view class="back" hover-class="press-hover-soft" hover-stay-time="70" bindtap="goBack">‹</view>
     <view class="grow">
       <view class="topbar-name">{{shopName}}</view>
       <view class="topbar-sub">{{floorText ? floorText + ' · ' : ''}}{{shopDescription || '店铺菜单'}}</view>
     </view>
-    <view class="link" bindtap="toggleForm">＋ 菜品</view>
+    <view class="link" hover-class="press-hover-soft" hover-stay-time="70" bindtap="toggleForm">＋ 菜品</view>
   </view>
+
+  <view class="mark-bar">
+    <view class="mark-chip {{shopMark === 'fav' ? 'fav' : ''}}" hover-class="press-hover" hover-stay-time="70" data-mark="fav" bindtap="toggleShopMark">常吃收藏</view>
+    <view class="mark-chip {{shopMark === 'ban' ? 'ban' : ''}}" hover-class="press-hover" hover-stay-time="70" data-mark="ban" bindtap="toggleShopMark">踩雷避坑</view>
+    <view class="mark-chip" hover-class="press-hover" hover-stay-time="70" bindtap="editShopNote">备注</view>
+    <button class="mark-chip share-mini" open-type="share" hover-class="press-hover" hover-stay-time="70">分享</button>
+    <view class="mark-chip" hover-class="press-hover" hover-stay-time="70" bindtap="openFeedback">纠错上报</view>
+  </view>
+  <view wx:if="{{shopNote}}" class="private-note">我的备注：{{shopNote}}</view>
+  <view wx:if="{{shopMark === 'fav'}}" class="mark-banner fav">已加入常吃收藏</view>
+  <view wx:if="{{shopMark === 'ban'}}" class="mark-banner ban">已标为踩雷避坑</view>
 
   <!-- 店铺醒目备注（列表上滑时自动收起，腾出菜单空间） -->
   <view wx:if="{{notice}}" class="shop-notice {{noticeHidden ? 'hidden' : ''}}">
@@ -23,12 +34,12 @@
   <!-- 店铺点赞/点踩 -->
   <view class="shop-votes">
     <view class="vote-bar">
-      <view class="vote-seg {{shopLikes.my === 1 ? 'up' : ''}}" data-v="1" bindtap="tapShopVote">
+      <view class="vote-seg {{shopLikes.my === 1 ? 'up' : ''}}" hover-class="press-hover" hover-stay-time="70" data-v="1" bindtap="tapShopVote">
         <image class="vote-ico" src="{{shopLikes.my === 1 ? voteIcons.upOn : voteIcons.up}}" mode="aspectFit"/>
         <text>{{shopLikes.up || 0}}</text>
       </view>
       <view class="vote-sep"></view>
-      <view class="vote-seg {{shopLikes.my === -1 ? 'down' : ''}}" data-v="-1" bindtap="tapShopVote">
+      <view class="vote-seg {{shopLikes.my === -1 ? 'down' : ''}}" hover-class="press-hover" hover-stay-time="70" data-v="-1" bindtap="tapShopVote">
         <image class="vote-ico" src="{{shopLikes.my === -1 ? voteIcons.downOn : voteIcons.down}}" mode="aspectFit"/>
         <text>{{shopLikes.down || 0}}</text>
       </view>
@@ -41,6 +52,8 @@
       wx:for="{{categories}}"
       wx:key="*this"
       class="chip {{category === item ? 'on' : ''}}"
+      hover-class="press-hover"
+      hover-stay-time="70"
       data-category="{{item}}"
       bindtap="setCategory"
     >{{item}}</view>
@@ -48,7 +61,7 @@
 
   <!-- 店铺图片横幅 -->
   <view wx:if="{{shopImage}}" class="shop-banner">
-    <image class="shop-banner-img" src="{{shopImage}}" mode="aspectFill" />
+    <image class="shop-banner-img" src="{{shopImage}}" mode="aspectFill" lazy-load />
   </view>
 
   <!-- 菜品列表 -->
@@ -62,50 +75,116 @@
     >
       <view class="cat-title" wx:if="{{category === '全部'}}">{{group.category}}</view>
       <view
-        class="dish-card {{item.flash ? 'flash' : ''}}"
+        class="dish-card {{item.flash ? 'flash' : ''}} {{addedDishId === item.id ? 'just-added' : ''}} {{item.mark === 'fav' ? 'is-fav' : ''}} {{item.mark === 'ban' ? 'is-ban' : ''}}"
         wx:for="{{group.dishes}}"
         wx:key="id"
+        hover-class="press-hover"
+        hover-stay-time="70"
         id="dish{{item.id}}"
         data-id="{{item.id}}"
         bindtap="openDish"
       >
-        <image wx:if="{{item.image}}" class="menu-img dish-img" src="{{item.image}}" mode="aspectFill" />
+        <image wx:if="{{item.image}}" class="menu-img dish-img" src="{{item.image}}" mode="aspectFill" lazy-load />
         <view wx:else class="menu-img dish-img dish-emoji">🍱</view>
         <view class="grow dish-info">
           <view class="dish-name">{{item.name}}</view>
           <view class="dish-desc">{{item.description || group.category}}</view>
           <view class="dish-price">{{item.priceText}}</view>
             <view class="vote-bar sm">
-              <view class="vote-seg {{item.likes.my === 1 ? 'up' : ''}}" data-id="{{item.id}}" data-v="1" catchtap="tapDishVote">
+              <view class="vote-seg {{item.likes.my === 1 ? 'up' : ''}}" hover-class="press-hover" hover-stay-time="70" data-id="{{item.id}}" data-v="1" catchtap="tapDishVote">
                 <image class="vote-ico" src="{{item.likes.my === 1 ? voteIcons.upOn : voteIcons.up}}" mode="aspectFit"/>
                 <text>{{item.likes.up || 0}}</text>
               </view>
               <view class="vote-sep"></view>
-              <view class="vote-seg {{item.likes.my === -1 ? 'down' : ''}}" data-id="{{item.id}}" data-v="-1" catchtap="tapDishVote">
+              <view class="vote-seg {{item.likes.my === -1 ? 'down' : ''}}" hover-class="press-hover" hover-stay-time="70" data-id="{{item.id}}" data-v="-1" catchtap="tapDishVote">
                 <image class="vote-ico" src="{{item.likes.my === -1 ? voteIcons.downOn : voteIcons.down}}" mode="aspectFit"/>
                 <text>{{item.likes.down || 0}}</text>
               </view>
             </view>
           <view wx:if="{{item.inCart}}" class="dish-incart">已选 {{item.inCart}}</view>
+          <view wx:if="{{item.note}}" class="private-note">{{item.note}}</view>
+          <view class="dish-marks">
+            <text class="mark-mini {{item.mark === 'fav' ? 'fav' : ''}}" data-id="{{item.id}}" data-mark="fav" catchtap="toggleDishMark">收藏</text>
+            <text class="mark-mini {{item.mark === 'ban' ? 'ban' : ''}}" data-id="{{item.id}}" data-mark="ban" catchtap="toggleDishMark">踩雷</text>
+            <text class="mark-mini" data-id="{{item.id}}" catchtap="editDishNote">备注</text>
+            <button class="mark-mini share-mini" open-type="share" data-dish-id="{{item.id}}" catchtap="noop">分享</button>
+          </view>
         </view>
-        <button class="add-btn" size="mini"
+        <button class="add-btn {{addedDishId === item.id ? 'just-added' : ''}}" size="mini"
+          hover-class="press-hover" hover-stay-time="70"
           data-id="{{item.id}}" catchtap="quickAdd">＋</button>
+        <view wx:if="{{item.flash}}" class="flash-mask"></view>
       </view>
     </view>
 
-    <view wx:if="{{!groups.length}}" class="empty-card">
+    <view wx:if="{{shopMissing}}" class="empty-card">
+      <view class="empty-emoji">🥬</view>
+      <view class="empty-title">没有找到这家店铺</view>
+      <view class="empty-sub">分享链接可能已失效，返回食堂列表再看看吧</view>
+      <button class="btn btn-primary empty-btn" hover-class="press-hover" hover-stay-time="70" bindtap="goBack">返回</button>
+    </view>
+    <view wx:elif="{{!groups.length}}" class="empty-card">
       <view class="empty-emoji">🥬</view>
       <view class="empty-title">这家窗口的菜单还在补充</view>
       <view class="empty-sub">可以先看看其他店铺，或由维护者补录菜品</view>
-      <button class="btn btn-primary empty-btn" bindtap="toggleForm">＋ 添加菜品</button>
+      <button class="btn btn-primary empty-btn" hover-class="press-hover" hover-stay-time="70" bindtap="toggleForm">＋ 添加菜品</button>
     </view>
 
-    <button wx:if="{{groups.length}}" class="btn btn-ghost add-more" bindtap="toggleForm">＋ 添加菜品</button>
+    <button wx:if="{{groups.length}}" class="btn btn-ghost add-more" hover-class="press-hover" hover-stay-time="70" bindtap="toggleForm">＋ 添加菜品</button>
     <view class="tail-space"></view>
   </scroll-view>
 
+  <view wx:if="{{showFeedback}}" class="mask {{feedbackLeaving ? 'leaving' : ''}}" bindtap="closeFeedback">
+    <view class="modal" catchtap="noop">
+      <view class="modal-title">纠错 / 变动上报</view>
+      <view class="muted">提交后由维护者核对，不会立刻改菜单。</view>
+      <view class="feedback-types">
+        <view
+          wx:for="{{feedbackTypes}}"
+          wx:key="*this"
+          class="chip {{feedbackForm.type === item ? 'on' : ''}}"
+          data-type="{{item}}"
+          bindtap="setFeedbackType"
+        >{{item}}</view>
+      </view>
+      <view class="field-label">相关菜品（可选）</view>
+      <scroll-view class="feedback-dishes" scroll-y>
+        <view
+          wx:for="{{feedbackDishes}}"
+          wx:key="id"
+          class="chip {{feedbackForm.dishId === item.id ? 'on' : ''}}"
+          data-id="{{item.id}}"
+          bindtap="pickFeedbackDish"
+        >{{item.name}}</view>
+      </scroll-view>
+      <input class="input" value="{{feedbackForm.dishName}}" data-field="dishName" bindinput="onFeedbackInput" placeholder="或填写新菜名" />
+      <view class="field-label">建议价格（元，价格类必填）</view>
+      <input class="input" type="digit" value="{{feedbackForm.priceYuan}}" data-field="priceYuan" bindinput="onFeedbackInput" placeholder="例如 14" />
+      <view class="field-label">说明（必填，最多 200 字）</view>
+      <textarea class="textarea" value="{{feedbackForm.detail}}" data-field="detail" maxlength="200" bindinput="onFeedbackInput" placeholder="例如：现场已涨到 16 元" />
+      <view class="row">
+        <button class="btn btn-ghost grow" bindtap="closeFeedback">取消</button>
+        <view class="gap"></view>
+        <button class="btn btn-primary grow" bindtap="submitFeedback">{{feedbackSubmitting ? '提交中…' : '提交'}}</button>
+      </view>
+    </view>
+  </view>
+
+  <view wx:if="{{noteTarget}}" class="mask" bindtap="closeNote">
+    <view class="modal" catchtap="noop">
+      <view class="modal-title">私密备注</view>
+      <view class="muted">最多 60 字，只保存在本机</view>
+      <textarea class="textarea" value="{{noteDraft}}" maxlength="60" bindinput="onNoteInput" placeholder="例如：微辣就很辣" />
+      <view class="row">
+        <button class="btn btn-ghost grow" bindtap="closeNote">取消</button>
+        <view class="gap"></view>
+        <button class="btn btn-primary grow" bindtap="saveNote">保存</button>
+      </view>
+    </view>
+  </view>
+
   <!-- 添加菜品弹窗 -->
-  <view wx:if="{{showForm}}" class="mask" bindtap="closeForm">
+  <view wx:if="{{showForm}}" class="mask {{formLeaving ? 'leaving' : ''}}" bindtap="closeForm">
     <view class="modal" catchtap="noop">
       <view class="modal-title">添加菜品</view>
       <view class="field-label">菜品名称</view>
@@ -118,22 +197,22 @@
       <view class="field-label">价格（元）</view>
       <input class="input" type="digit" value="{{form.priceYuan}}" data-field="priceYuan" bindinput="onFormInput" placeholder="例如 18.5" />
       <view class="field-label">菜品图片（可选）</view>
-      <view class="row" bindtap="pickDishImage">
+      <view class="row" hover-class="press-hover-soft" hover-stay-time="70" bindtap="pickDishImage">
         <image wx:if="{{form.imagePath}}" class="menu-img dish-img" src="{{form.imagePath}}" mode="aspectFill" />
         <view wx:else class="menu-img dish-img dish-emoji">🍱</view>
         <view class="grow muted" style="margin-left: 16rpx;">点击选择图片</view>
       </view>
       <view class="divider" style="margin: 24rpx 0;"></view>
       <view class="row">
-        <button class="btn btn-ghost grow" bindtap="closeForm">取消</button>
+        <button class="btn btn-ghost grow" hover-class="press-hover" hover-stay-time="70" bindtap="closeForm">取消</button>
         <view class="gap"></view>
-        <button class="btn btn-primary grow" bindtap="saveDish">保存</button>
+        <button class="btn btn-primary grow" hover-class="press-hover" hover-stay-time="70" bindtap="saveDish">保存</button>
       </view>
     </view>
   </view>
 
   <!-- 菜品详情 / 加购弹窗 -->
-  <view wx:if="{{modal}}" class="mask" bindtap="closeModal">
+  <view wx:if="{{modal}}" class="mask {{modalLeaving ? 'leaving' : ''}}" bindtap="closeModal">
     <view class="modal" catchtap="noop">
     <view class="modal-title">{{modal.name}}</view>
     <view class="modal-price">{{modal.priceText}}</view>
@@ -144,6 +223,8 @@
           wx:for="{{modal.sizes}}"
           wx:key="name"
           class="chip {{modal.size === item.name ? 'on' : ''}}"
+          hover-class="press-hover"
+          hover-stay-time="70"
           data-size="{{item.name}}"
           bindtap="tapSize"
         >{{item.name}} {{item.priceText}}</view>
@@ -156,6 +237,8 @@
           wx:for="{{modal.toppings}}"
           wx:key="name"
           class="chip {{item.on ? 'on' : ''}}"
+          hover-class="press-hover"
+          hover-stay-time="70"
           data-name="{{item.name}}"
           bindtap="tapTopping"
         >{{item.name}} +{{item.priceText}}</view>
@@ -163,14 +246,14 @@
     </block>
       <view class="field-label" style="margin-top: 28rpx;">数量</view>
       <view class="stepper">
-        <button class="stepper-btn" bindtap="modalMinus">−</button>
+        <button class="stepper-btn" hover-class="press-hover" hover-stay-time="70" bindtap="modalMinus">−</button>
         <view class="stepper-num">{{modal.quantity}}</view>
-        <button class="stepper-btn plus" bindtap="modalPlus">＋</button>
+        <button class="stepper-btn plus" hover-class="press-hover" hover-stay-time="70" bindtap="modalPlus">＋</button>
       </view>
       <view class="row" style="margin-top: 32rpx;">
-        <button class="btn btn-ghost grow" bindtap="closeModal">返回</button>
+        <button class="btn btn-ghost grow" hover-class="press-hover" hover-stay-time="70" bindtap="closeModal">返回</button>
         <view class="gap"></view>
-        <button class="btn btn-primary grow" bindtap="confirmAdd">存入清单</button>
+        <button class="btn btn-primary grow" hover-class="press-hover" hover-stay-time="70" bindtap="confirmAdd">存入清单</button>
       </view>
     </view>
   </view>

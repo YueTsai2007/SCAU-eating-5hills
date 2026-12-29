@@ -38,6 +38,33 @@ let _pending = null;      // 待上报 map target -> value
 let _flushTimer = null;
 let _fetching = null;     // 进行中的 summary 拉取 Promise
 let _flushing = null;     // 进行中的上报 Promise
+let _revision = 0;        // 展示计数变化时递增，页面据此跳过无意义重绘
+let _displayCache = null;
+let _displayRev = -1;
+
+function bumpRevision() {
+  _revision += 1;
+  _displayCache = null;
+}
+
+function revision() {
+  return _revision;
+}
+
+function countsEqual(a, b) {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const ak = Object.keys(a);
+  const bk = Object.keys(b);
+  if (ak.length !== bk.length) return false;
+  for (let i = 0; i < ak.length; i++) {
+    const k = ak[i];
+    const x = a[k] || {};
+    const y = b[k] || {};
+    if ((x.up || 0) !== (y.up || 0) || (x.down || 0) !== (y.down || 0)) return false;
+  }
+  return true;
+}
 
 /* ---------- 云调用 ---------- */
 
@@ -85,6 +112,7 @@ function myVotes() {
 
 function saveMyVotes() {
   try { wx.setStorageSync(MY_VOTES_KEY, { day: today(), votes: _myVotes || {} }); } catch (e) { /* ignore */ }
+  bumpRevision();
 }
 
 function pendingMap() {
@@ -136,6 +164,8 @@ function applyDelta(data, target, from, to) {
  * 已上报成功的票记在 summary.included 里，避免首页/排行榜把本机票加两次。
  */
 function displayData() {
+  myVotes();
+  if (_displayCache && _displayRev === _revision) return cloneCounts(_displayCache);
   const cached = cachedSummary();
   const data = cloneCounts(cached && cached.data);
   const included = (cached && cached.included) || {};
@@ -150,7 +180,9 @@ function displayData() {
     const have = included[k] || 0;
     if (want !== have) applyDelta(data, k, have, want);
   });
-  return data;
+  _displayCache = data;
+  _displayRev = _revision;
+  return cloneCounts(data);
 }
 
 function pickTarget(data, target) {
@@ -159,8 +191,11 @@ function pickTarget(data, target) {
 }
 
 function persistSummary(summary) {
+  const prev = _summary && _summary.data;
   _summary = summary;
   try { wx.setStorageSync(SUMMARY_KEY, summary); } catch (e) { /* ignore */ }
+  if (!countsEqual(prev, summary && summary.data)) bumpRevision();
+  else _displayCache = null;
 }
 
 function requestSummary() {
@@ -315,7 +350,10 @@ function resetForTest() {
   _pending = null;
   _fetching = null;
   _flushing = null;
+  _revision = 0;
+  _displayCache = null;
+  _displayRev = -1;
   if (_flushTimer) { clearTimeout(_flushTimer); _flushTimer = null; }
 }
 
-module.exports = { get, all, vote, flushNow, voterId, resetForTest, MAX_BATCH };
+module.exports = { get, all, vote, flushNow, voterId, resetForTest, revision, countsEqual, MAX_BATCH };

@@ -28,12 +28,20 @@ function assertEqual(actual, expected, msg) {
 
 const storage = {};
 let storageWrites = 0;
+const storageWriteBytes = {};
+const storageWriteLog = [];
 const cloudCalls = [];
 let cloudHandler = null;
 
 function resetStorage() {
   Object.keys(storage).forEach((k) => { delete storage[k]; });
   storageWrites = 0;
+  Object.keys(storageWriteBytes).forEach((k) => { delete storageWriteBytes[k]; });
+  storageWriteLog.length = 0;
+}
+
+function byteSize(value) {
+  return Buffer.byteLength(JSON.stringify(value));
 }
 
 global.wx = {
@@ -42,7 +50,11 @@ global.wx = {
   },
   setStorageSync(key, value) {
     storageWrites += 1;
-    storage[key] = JSON.parse(JSON.stringify(value));
+    const cloned = JSON.parse(JSON.stringify(value));
+    const bytes = byteSize(cloned);
+    storage[key] = cloned;
+    storageWriteBytes[key] = bytes;
+    storageWriteLog.push({ key, bytes });
   },
   cloud: {
     init() {},
@@ -151,6 +163,12 @@ function testStore(seed) {
   const beforeUpgrade = store.load();
   assert(beforeUpgrade.dishes.some((d) => d.id === customDishId && d.custom), 'custom dish flagged');
 
+  const compact = wx.getStorageSync('hc_data');
+  assertEqual(compact.format, 2, 'runtime storage uses compact user format');
+  assert(!compact.shops && !compact.dishes, 'compact storage does not persist bundled menu');
+  assert(Array.isArray(compact.customShops) && compact.customShops.some((s) => s.id === customShopId), 'custom shop persisted separately');
+  assert(Array.isArray(compact.customDishes) && compact.customDishes.some((d) => d.id === customDishId), 'custom dish persisted separately');
+
   // 模拟数据包升级：把存储里的 seedVersion 改旧，清掉内存 cache 后再 load
   const stored = wx.getStorageSync('hc_data');
   stored.seedVersion = seed.version - 1;
@@ -212,7 +230,490 @@ function testSearch(seed) {
     assert(found.results.length > 500, 'search ' + kw + ' exceeds old 500 cap');
     assert(hallIds[5] > 0, 'search ' + kw + ' still includes 稻香园');
     assert(hallIds[6] > 0, 'search ' + kw + ' still includes 绿榕园');
+    const grouped = found.searchHalls.reduce((s, h) => s + h.count, 0);
+    assertEqual(grouped, found.results.length, 'search ' + kw + ' hall grouping covers every match');
+    assert(found.searchHalls.length >= 5, 'search ' + kw + ' still spans multiple halls');
   });
+}
+
+function testIndexes(seed) {
+  resetStorage();
+  const store = reload('../utils/store');
+  store.resetCache();
+  store.init();
+  const d = store.load();
+  const shop = seed.shops[0];
+  assertEqual(store.shopById(shop.id).name, shop.name, 'shopById hits seed shop');
+  const dishes = store.dishesOfShop(shop.id);
+  const expected = seed.dishes.filter((x) => x.shopId === shop.id).length;
+  assertEqual(dishes.length, expected, 'dishesOfShop returns indexed dishes');
+  assertEqual(store.dishCountOfShop(shop.id), expected, 'dishCountOfShop matches');
+  const dish = dishes[0];
+  assertEqual(store.dishById(dish.id).name, dish.name, 'dishById hits seed dish');
+  const hallShops = store.shopsOfHall(shop.hallId);
+  assert(hallShops.some((s) => s.id === shop.id), 'shopsOfHall includes shop');
+  const customId = store.addDish(shop.id, '索引试验菜', '推荐', '', 900);
+  assertEqual(store.dishById(customId).name, '索引试验菜', 'index rebuilds after custom dish');
+  assertEqual(store.dishCountOfShop(shop.id), expected + 1, 'dish count updates after mutation');
+  store.deleteShop(shop.id);
+  assert(!store.shopById(shop.id), 'deleted shop leaves index');
+}
+
+function testStorageMigration(seed) {
+  resetStorage();
+  const store = reload('../utils/store');
+  store.resetCache();
+
+  const customShopId = 90001;
+  const customDishId = 90002;
+  const cartDish = seed.dishes.find((d) => d.price > 0);
+  const legacy = {
+    halls: seed.halls,
+    shops: seed.shops.concat([{
+      id: customShopId, hallId: 1, name: '迁移试验店', description: '旧存储',
+      imageId: null, floor: 1, custom: true
+    }]),
+    dishes: seed.dishes.concat([{
+      id: customDishId, shopId: customShopId, name: '迁移试验菜', category: '推荐',
+      description: '', price: 1500, imageId: null, custom: true
+    }]),
+    seedVersion: seed.version,
+    cart: [{
+      dishId: cartDish.id,
+      shopId: cartDish.shopId,
+      shopName: '旧店名',
+      dishName: '旧菜名',
+      price: 1,
+      quantity: 2,
+      note: '',
+      size: '',
+      done: true,
+      eatLogId: 12345
+    }, {
+      dishId: customDishId,
+      shopId: customShopId,
+      shopName: '迁移试验店',
+      dishName: '迁移试验菜',
+      price: 1500,
+      quantity: 1,
+      note: '',
+      size: ''
+    }],
+    orders: [{
+      id: 1, createdAt: 1, total: 1500, count: 1,
+      lines: [{ shopId: customShopId, shopName: '迁移试验店', dishId: customDishId, dishName: '迁移试验菜', price: 1500, quantity: 1, note: '' }]
+    }]
+  };
+  wx.setStorageSync('hc_eatlog', [{
+    id: 12345, date: '2026-12-01', ts: 1, dishId: cartDish.id, name: cartDish.name,
+    note: '', size: '', shopName: '店', hallName: '荷园', priceCents: cartDish.price, rating: 4
+  }]);
+  wx.setStorageSync('hc_data', legacy);
+  store.resetCache();
+  const migrated = store.load();
+  assert(migrated.shops.some((s) => s.id === customShopId), 'legacy custom shop survives migration');
+  assert(migrated.dishes.some((d) => d.id === customDishId), 'legacy custom dish survives migration');
+  assertEqual(migrated.cart.length, 2, 'legacy cart survives migration');
+  assert(migrated.cart.some((l) => l.dishId === cartDish.id && l.done && l.eatLogId === 12345), 'legacy cart done/eatLogId kept');
+  assertEqual(migrated.orders.length, 1, 'legacy orders survive migration');
+  assertEqual(store.loadEatLogs()[0].rating, 4, 'eat logs untouched by storage migration');
+  const compact = wx.getStorageSync('hc_data');
+  assertEqual(compact.format, 2, 'legacy monolithic storage rewritten to compact format');
+  assert(!compact.shops && !compact.dishes, 'migrated storage drops bundled menu arrays');
+  const exported = store.exportSeed();
+  assert(exported.shops.some((s) => s.id === customShopId), 'exportSeed includes migrated custom shop');
+  assert(exported.dishes.some((d) => d.id === customDishId), 'exportSeed includes migrated custom dish');
+  assertEqual(exported.shops.length, migrated.shops.length, 'exportSeed shop count matches assembled menu');
+  assertEqual(exported.dishes.length, migrated.dishes.length, 'exportSeed dish count matches assembled menu');
+}
+
+function testSearchPagination(seed) {
+  const { searchDishes } = require('../utils/search');
+  const formatYuan = (cents) => '¥' + (cents / 100).toFixed(2);
+  const found = searchDishes(seed, '肉', formatYuan);
+  const PAGE = 40;
+  found.searchHalls.forEach((hall) => {
+    const hallResults = found.results.filter((x) => x.hallId === hall.hallId);
+    assertEqual(hallResults.length, hall.count, 'hall ' + hall.hallName + ' count matches filtered results');
+    let rendered = hallResults.slice(0, PAGE);
+    while (rendered.length < hallResults.length) {
+      rendered = rendered.concat(hallResults.slice(rendered.length, rendered.length + PAGE));
+    }
+    assertEqual(rendered.length, hallResults.length, 'paginating hall ' + hall.hallName + ' still yields every match');
+  });
+  assert(found.results.length > 500, 'pagination test still sees untruncated 肉 matches');
+}
+
+function bench(fn, n) {
+  const t0 = process.hrtime.bigint();
+  for (let i = 0; i < n; i++) fn();
+  const t1 = process.hrtime.bigint();
+  return Number(t1 - t0) / 1e6 / n;
+}
+
+function testLocalFeatures(seed) {
+  const prefsUtil = require('../utils/prefs');
+  const filters = require('../utils/filters');
+  const share = require('../utils/share');
+  const stats = require('../utils/stats');
+
+  resetStorage();
+  const store = reload('../utils/store');
+  store.resetCache();
+  store.init();
+  store.load();
+  const shop = seed.shops[0];
+  const dish = seed.dishes.find((d) => d.shopId === shop.id && d.price > 0);
+  let prefs = store.getPrefs();
+  prefs = prefsUtil.toggleMark(prefs, 'shops', shop.id, 'fav');
+  prefs = prefsUtil.toggleMark(prefs, 'dishes', dish.id, 'ban');
+  prefs = prefsUtil.setNote(prefs, 'dishes', dish.id, '微辣就很辣，而且这句话会被截断到六十字以内吗？再补一些字确认上限');
+  prefs.random.budgetCap = 1500;
+  prefs.budget.monthCents = 60000;
+  store.savePrefs(prefs);
+  store.resetCache();
+  const kept = store.getPrefs();
+  assertEqual(prefsUtil.markOf(kept, 'shops', shop.id), 'fav', 'favorite shop survives reload');
+  assertEqual(prefsUtil.markOf(kept, 'dishes', dish.id), 'ban', 'blacklist dish survives reload');
+  assert(kept.notes.dishes[String(dish.id)].length <= 60, 'private note is capped at 60 chars');
+  assertEqual(kept.budget.monthCents, 60000, 'month budget survives reload');
+
+  const stored = wx.getStorageSync('hc_data');
+  stored.seedVersion = seed.version - 1;
+  wx.setStorageSync('hc_data', stored);
+  store.resetCache();
+  store.load();
+  const afterUpgrade = store.getPrefs();
+  assertEqual(prefsUtil.markOf(afterUpgrade, 'shops', shop.id), 'fav', 'favorite survives seed upgrade');
+  assertEqual(afterUpgrade.random.budgetCap, 1500, 'randomizer prefs survive seed upgrade');
+
+  const spicy = { id: 1, shopId: 1, name: '麻辣香锅', category: '香锅', description: '', price: 1800 };
+  const soup = { id: 2, shopId: 1, name: '牛肉汤粉', category: '汤粉', description: '', price: 1200 };
+  const mild = { id: 3, shopId: 1, name: '番茄炒蛋饭', category: '盖浇饭', description: '', price: 1400 };
+  const d = {
+    halls: [{ id: 1, name: '荷园', floors: [1] }],
+    shops: [{ id: 1, hallId: 1, name: '测试店', floor: 1 }],
+    dishes: [spicy, soup, mild]
+  };
+  const randomPrefs = prefsUtil.defaultPrefs();
+  randomPrefs.random.budgetCap = 1500;
+  randomPrefs.random.avoidSpicy = true;
+  randomPrefs.random.avoidSoupNoodle = true;
+  const pool = filters.buildRandomPool(d, randomPrefs, { now: new Date(2026, 11, 29), logs: [] });
+  assertEqual(pool.length, 1, 'randomizer keeps only dishes matching budget and avoid filters');
+  assertEqual(pool[0].dishId, 3, 'randomizer remaining dish is the mild rice');
+  const recentPool = filters.buildRandomPool(d, Object.assign(prefsUtil.defaultPrefs(), {
+    random: Object.assign(prefsUtil.defaultPrefs().random, { excludeRecent: true })
+  }), {
+    now: new Date(2026, 11, 29),
+    logs: [{ dishId: 3, date: '2026-12-28' }]
+  });
+  assert(!recentPool.some((x) => x.dishId === 3), 'randomizer excludes dishes eaten in last 3 days');
+
+  assert(filters.matchPriceBand(900, 'lt10'), 'price band lt10');
+  assert(!filters.matchPriceBand(1600, '10to15'), 'price band 10-15 excludes 16 yuan');
+  assert(filters.matchTag({ id: 9, name: '皮蛋瘦肉粥', category: '粥', price: 800 }, { name: '粥店' }, 'breakfast'), 'breakfast tag matches congee');
+  assert(filters.matchTag({ id: 10, name: '烤羊肉串', category: '烧烤', price: 300 }, { name: '烧烤' }, 'night'), 'night tag matches bbq');
+  const rows = filters.filterSearchRows(
+    [{ dishId: 3, shopId: 1, dish: mild }, { dishId: 1, shopId: 1, dish: spicy }],
+    { 1: { id: 1, hallId: 1, name: '测试店' } },
+    { priceBand: '10to15' }
+  );
+  assertEqual(rows.length, 1, 'price filter keeps only matching dishes');
+
+  const budget = stats.buildBudgetView('month', 20000, { monthCents: 60000, weekCents: 0 }, new Date(2026, 11, 29), 2026, 12);
+  assert(budget.enabled, 'budget view enabled when cap set');
+  assertEqual(budget.remainCents, 40000, 'budget remaining is cap minus spent');
+  assertEqual(budget.remainDays, 3, 'December 29 has 3 days left including today');
+  assertEqual(budget.dailyText, '¥133.33', 'daily allowance is remaining divided by remaining days');
+  const over = stats.buildBudgetView('week', 20000, { monthCents: 0, weekCents: 15000 }, new Date(2026, 11, 29), 2026, 12);
+  assertEqual(over.state, 'over', 'over-budget state when spent exceeds cap');
+  assertEqual(over.dailyText, '¥0.00', 'over-budget daily allowance does not go negative');
+  const zeroBudget = stats.buildBudgetView('month', 1000, { monthCents: 0, weekCents: 0 }, new Date(2026, 11, 29), 2026, 12);
+  assert(!zeroBudget.enabled, 'budget of 0 stays disabled');
+  const monthEnd = stats.buildBudgetView('month', 10000, { monthCents: 60000, weekCents: 0 }, new Date(2026, 11, 31), 2026, 12);
+  assertEqual(monthEnd.remainDays, 1, 'month-end remaining days includes today only');
+
+  assertEqual(
+    share.shopSharePath(12, 34),
+    '/pages/shop/shop?id=12&dishId=34',
+    'share path deep-links shop and dish'
+  );
+  const title = share.mealShareTitle({ hallName: '芷园', floor: 2, shopName: '某档口', dishName: '招牌饭', priceCents: 1400 });
+  assert(title.indexOf('约饭吗？去吃【芷园 · 二楼 · 某档口】招牌饭 ¥14') >= 0, 'share title includes canteen floor shop dish price');
+}
+
+async function testCloudFeatures(seed) {
+  const feedback = require('../utils/feedback');
+  const schema = require('../utils/menuSchema');
+  const prefsUtil = require('../utils/prefs');
+
+  const valid = feedback.validateFeedback({
+    type: '价格有误/涨价',
+    shopId: 1,
+    shopName: '潮汕汤粉王',
+    dishId: 1,
+    dishName: '牛肉汤粉',
+    suggestedPrice: 1400,
+    detail: '现场已涨到 14 元'
+  });
+  assert(valid.ok, 'valid price feedback accepted');
+  assert(!feedback.validateFeedback({ type: '未知', shopId: 1, shopName: '店', detail: 'x' }).ok, 'invalid feedback type rejected');
+  assert(!feedback.validateFeedback({ type: '其他信息纠错', shopId: 1, shopName: '店', detail: '' }).ok, 'missing detail rejected');
+  assert(!feedback.validateFeedback({
+    type: '其他信息纠错', shopId: 1, shopName: '店', detail: new Array(202).join('a')
+  }).ok, 'detail longer than 200 rejected');
+  assert(!feedback.validateFeedback({
+    type: '价格有误/涨价', shopId: 1, shopName: '店', dishName: '汤粉', suggestedPrice: 12.5, detail: '涨价'
+  }).ok, 'non-integer fen price rejected');
+
+  assert(schema.validateMenu(seed).ok, 'bundled seed passes schema validation');
+  assert(!schema.validateMenu({ version: 1, halls: [], shops: [], dishes: [] }).ok, 'empty remote menu rejected');
+  assert(!schema.validateMenu({ version: 2, halls: seed.halls, shops: seed.shops, dishes: [{ id: 1, name: 'x' }] }).ok, 'dish missing shopId/price rejected');
+  const newer = Object.assign({}, seed, { version: seed.version + 1 });
+  assertEqual(schema.pickActiveMenu(seed, newer).source, 'remote', 'newer remote menu wins');
+  assertEqual(schema.pickActiveMenu(seed, seed).source, 'bundled', 'equal remote version keeps bundled seed');
+  assertEqual(schema.pickActiveMenu(seed, { version: 1 }).source, 'bundled', 'corrupt remote payload keeps bundled seed');
+
+  resetStorage();
+  const store = reload('../utils/store');
+  store.resetCache();
+  store.init();
+  const shopId = seed.shops[0].id;
+  const customDishId = store.addDish(shopId, '热更新保留菜', '推荐', '', 1100);
+  store.changeCartQuantity(customDishId, '', 1);
+  store.placeOrder();
+  store.changeCartQuantity(customDishId, '', 1);
+  store.changeCartQuantity(seed.dishes[0].id, '', 1);
+  let prefs = store.getPrefs();
+  prefs = prefsUtil.toggleMark(prefs, 'dishes', customDishId, 'fav');
+  prefs = prefsUtil.setNote(prefs, 'dishes', customDishId, '热更新后备注还在');
+  prefs.budget.monthCents = 50000;
+  store.savePrefs(prefs);
+
+  const remote = {
+    version: seed.version + 3,
+    halls: seed.halls,
+    shops: seed.shops,
+    dishes: seed.dishes.map((d, i) => (i === 0 ? Object.assign({}, d, { price: d.price + 100, name: d.name }) : d))
+  };
+  const applied = store.applyRemoteMenu(remote);
+  assert(applied.ok && applied.applied, 'valid newer remote menu is applied');
+  assertEqual(store.menuInfo().source, 'remote', 'menu source becomes remote');
+  assertEqual(store.menuInfo().version, seed.version + 3, 'active version follows remote');
+  const after = store.load();
+  assert(after.dishes.some((d) => d.id === customDishId && d.custom), 'custom dish survives hot update');
+  assert(after.cart.some((l) => l.dishId === customDishId), 'cart keeps custom dish after hot update');
+  const seedLine = after.cart.find((l) => l.dishId === seed.dishes[0].id);
+  assert(seedLine, 'cart keeps seed dish after hot update');
+  assertEqual(seedLine.price, seed.dishes[0].price + 100, 'cart snapshot refreshes after hot update');
+  assertEqual(prefsUtil.markOf(store.getPrefs(), 'dishes', customDishId), 'fav', 'favorites survive hot update');
+  assertEqual(prefsUtil.noteOf(store.getPrefs(), 'dishes', customDishId), '热更新后备注还在', 'notes survive hot update');
+  assertEqual(store.getPrefs().budget.monthCents, 50000, 'budget survives hot update');
+  assertEqual(store.load().orders.length, 1, 'orders survive hot update');
+
+  const rejected = store.applyRemoteMenu({ version: seed.version + 4, halls: [], shops: [], dishes: [] });
+  assert(!rejected.ok, 'corrupt remote menu is rejected');
+  assertEqual(store.menuInfo().version, seed.version + 3, 'failed hot update keeps previous active menu');
+
+  const stale = store.applyRemoteMenu(Object.assign({}, seed, { version: seed.version }));
+  assert(stale.ok && !stale.applied, 'remote version not newer than bundled is ignored');
+
+  wx.setStorageSync('hc_remote_menu', Object.assign({}, seed, { version: seed.version }));
+  store.resetCache();
+  store.load();
+  assertEqual(store.menuInfo().source, 'bundled', 'bundled seed wins when remote version is not newer');
+  assert(store.load().dishes.some((d) => d.id === customDishId && d.custom), 'custom dish survives bundled menu winning again');
+
+  wx.setStorageSync('hc_data', 'broken');
+  store.resetCache();
+  const recovered = store.load();
+  assert(Array.isArray(recovered.shops) && recovered.shops.length, 'corrupt storage recovers bundled shops');
+  assert(Array.isArray(recovered.cart), 'corrupt storage recovers empty cart');
+}
+
+async function testFeedbackCloud() {
+  const db = createMemoryDb();
+  let openid = 'openid-feedback-1';
+  const sdk = {
+    DYNAMIC_CURRENT_ENV: 'test',
+    init() {},
+    database() { return db; },
+    getWXContext() { return { OPENID: openid }; }
+  };
+  const orig = Module._load;
+  Module._load = function (request, parent, isMain) {
+    if (request === 'wx-server-sdk') return sdk;
+    return orig.apply(this, arguments);
+  };
+  let feedbackFn;
+  try {
+    feedbackFn = reload('../cloudfunctions/feedback/index');
+  } finally {
+    Module._load = orig;
+  }
+
+  const payload = {
+    action: 'submit',
+    openid: 'forged-user',
+    type: '价格有误/涨价',
+    hallId: 1,
+    shopId: 1,
+    shopName: '潮汕汤粉王',
+    dishId: 1,
+    dishName: '牛肉汤粉',
+    suggestedPrice: 1400,
+    detail: '现场已涨到 14 元',
+    menuVersion: 149
+  };
+  const first = await feedbackFn.main(payload);
+  assert(first.ok, 'feedback accepts valid OPENID submission');
+  assertEqual(db.tables.menu_feedback[0].openid, 'openid-feedback-1', 'feedback stores OPENID and ignores client openid');
+  assertEqual(db.tables.menu_feedback[0].status, 'pending', 'feedback records start as pending');
+
+  const cooldown = await feedbackFn.main(payload);
+  assert(!cooldown.ok, 'feedback cooldown rejects immediate resubmit');
+
+  const invalid = await feedbackFn.main(Object.assign({}, payload, { type: '未知类型', detail: 'x' }));
+  assert(!invalid.ok, 'feedback rejects invalid type');
+
+  openid = '';
+  const noAuth = await feedbackFn.main(payload);
+  assert(!noAuth.ok, 'feedback rejects missing OPENID');
+}
+
+function testStatsHelpers() {
+  const stats = require('../utils/stats');
+  const now = new Date(2026, 11, 29); // 周二
+  const empty = stats.buildStatsView([], { range: 'month', year: 2026, month: 12, now });
+  assert(empty.empty && !empty.hasAny, 'empty logs produce empty stats');
+  assertEqual(empty.kpis.times, 0, 'empty times is 0');
+  assertEqual(empty.kpis.spendText, '¥0.00', 'empty spend stays formatted');
+  assertEqual(empty.kpis.avgMealText, '—', 'empty average is not NaN');
+  assertEqual(empty.halls.length, 0, 'empty halls');
+  assertEqual(empty.dishes.length, 0, 'empty dishes');
+
+  const one = stats.buildStatsView([{
+    id: 1, date: '2026-12-29', ts: 1, name: '猪脚饭', shopName: '烧腊', hallName: '荷园', priceCents: 1800, rating: 5
+  }], { range: 'month', year: 2026, month: 12, now });
+  assert(!one.empty && one.hasAny, 'single record is not empty');
+  assertEqual(one.kpis.times, 1, 'single record count');
+  assertEqual(one.kpis.spendText, '¥18.00', 'single record spend');
+  assertEqual(one.kpis.avgMealText, '¥18.00', 'single record average meal');
+  assertEqual(one.kpis.topHall, '荷园', 'single record top hall');
+  assertEqual(one.halls[0].pct, 100, 'single hall is 100 percent');
+  assertEqual(one.dishes[0].name, '猪脚饭', 'single record top dish');
+  assertEqual(one.days.length, 1, 'single record keeps day group');
+  assertEqual(one.days[0].items[0].stars[4].n, 5, 'rating stars expose stable numeric keys');
+  assert(one.days[0].items[0].stars[4].on, 'five-star rating lights the last star');
+
+  const logs = [
+    { id: 1, date: '2026-12-29', ts: 3, name: '猪脚饭', shopName: '烧腊', hallName: '荷园', priceCents: 1800, rating: 5 },
+    { id: 2, date: '2026-12-28', ts: 2, name: '猪脚饭', shopName: '烧腊', hallName: '荷园', priceCents: 1800, rating: 0 },
+    { id: 3, date: '2026-12-22', ts: 1, name: '牛肉面', shopName: '汤粉', hallName: '西园', priceCents: 1600, rating: 4 },
+    { id: 4, date: '2026-11-30', ts: 0, name: '云吞面', shopName: '云吞', hallName: '芷园', priceCents: 1400, rating: 3 }
+  ];
+  const week = stats.buildStatsView(logs, { range: 'week', now });
+  assertEqual(week.kpis.times, 2, 'week range keeps only current week');
+  assertEqual(week.kpis.spendText, '¥36.00', 'week spend sums current week');
+  assert(week.kpis.hint.indexOf('上周') >= 0, 'week hint compares previous week');
+  assertEqual(week.trend.length, 7, 'week trend has 7 daily bars');
+  assert(week.trend.some((b) => b.peak), 'week trend highlights peak day');
+
+  const month = stats.buildStatsView(logs, { range: 'month', year: 2026, month: 12, now });
+  assertEqual(month.kpis.times, 3, 'month range excludes previous month');
+  assertEqual(month.halls.length, 2, 'month hall distribution has two canteens');
+  const hallPct = month.halls.reduce((s, h) => s + h.pct, 0);
+  assert(Math.abs(hallPct - 100) < 0.2, 'hall spend percentages add up to 100');
+  assertEqual(month.kpis.topHall, '荷园', 'most visited hall is 荷园');
+  assertEqual(month.shops[0].name, '烧腊', 'top shop ranks by visit count');
+  assertEqual(month.dishes[0].count, 2, 'top dish counts repeats');
+  assert(month.kpis.hint.indexOf('上月') >= 0, 'month hint compares previous month');
+  assertEqual(month.trend.length, 31, 'December trend has 31 day bars');
+
+  const all = stats.buildStatsView(logs, { range: 'all', now });
+  assertEqual(all.kpis.times, 4, 'all range keeps every record');
+  assertEqual(all.kpis.spendText, '¥66.00', 'all range spend');
+  assert(all.trend.length >= 2, 'all range builds monthly trend');
+  assertEqual(all.days.length, 4, 'all range keeps every day group');
+}
+
+function testPerf(seed) {
+  resetStorage();
+  const store = reload('../utils/store');
+  store.resetCache();
+  store.init();
+  store.load();
+
+  const loaded = store.load();
+  const beforeBytes = byteSize({
+    halls: loaded.halls,
+    shops: loaded.shops,
+    dishes: loaded.dishes,
+    seedVersion: loaded.seedVersion,
+    cart: loaded.cart,
+    orders: loaded.orders
+  });
+  const dish = loaded.dishes.find((d) => d.price > 0);
+
+  store.changeCartQuantity(dish.id, '', 1);
+  const addBytes = storageWriteBytes.hc_data;
+  store.toggleCartDone(dish.id, '', '');
+  const tickBytes = storageWriteBytes.hc_data;
+  const tickLogBytes = storageWriteBytes.hc_eatlog;
+  const logs = store.loadEatLogs();
+  store.rateEatLog(logs[0].id, 5);
+  const rateBytes = storageWriteBytes.hc_eatlog;
+
+  assert(addBytes < beforeBytes / 10, 'add-to-list write is far smaller than monolithic menu');
+  assert(tickBytes < beforeBytes / 10, 'tick write is far smaller than monolithic menu');
+  assert(addBytes < 20000, 'add-to-list compact write stays small');
+  const prefsUtil = require('../utils/prefs');
+  store.savePrefs(prefsUtil.toggleMark(store.getPrefs(), 'dishes', dish.id, 'fav'));
+  assert(storageWriteBytes.hc_data < 20000, 'favorite write stays on compact user storage');
+  const budgetPrefs = store.getPrefs();
+  budgetPrefs.budget.monthCents = 60000;
+  store.savePrefs(budgetPrefs);
+  assert(storageWriteBytes.hc_data < 20000, 'budget write stays on compact user storage');
+  assert(!storageWriteLog.some((w) => w.key === 'hc_data' && w.bytes > 20000), 'routine writes never persist the full menu seed');
+
+  const { searchDishes } = require('../utils/search');
+  const format = require('../utils/format');
+  const d = store.load();
+  const searchMs = bench(() => searchDishes(d, '肉', format.yuan), 30);
+  const found = searchDishes(d, '肉', format.yuan);
+  const hallPayload = byteSize({ searchHalls: found.searchHalls, total: found.results.length, results: [] });
+  const firstPage = byteSize(found.results.slice(0, 40));
+  const fullPage = byteSize(found.results);
+  assert(firstPage < fullPage / 5, 'first search page payload is much smaller than dumping every match');
+
+  const idx = store.getIndex();
+  const lookupMs = bench(() => {
+    idx.shopById[seed.shops[10].id];
+    idx.dishesByShopId[seed.shops[10].id];
+    idx.dishCountByShop[seed.shops[10].id];
+  }, 200);
+  const scanMs = bench(() => {
+    seed.shops.find((s) => s.id === seed.shops[10].id);
+    seed.dishes.filter((x) => x.shopId === seed.shops[10].id);
+  }, 200);
+
+  console.log('perf before/after:');
+  console.log('  storage write bytes add-to-list: ' + beforeBytes + ' -> ' + addBytes);
+  console.log('  storage write bytes tick item:   ' + beforeBytes + ' -> ' + tickBytes + ' (+ eatlog ' + tickLogBytes + ')');
+  console.log('  storage write bytes rate:        eatlog ' + rateBytes + ' (menu storage untouched)');
+  console.log('  search 肉 latency ms:            ' + searchMs.toFixed(3));
+  console.log('  search setData payload bytes:    halls ' + hallPayload + ', first page ' + firstPage + ', all matches ' + fullPage);
+  console.log('  indexed lookup vs scan ms:       ' + lookupMs.toFixed(4) + ' vs ' + scanMs.toFixed(4));
+
+  const fattestShopId = Object.keys(idx.dishCountByShop).sort((a, b) => idx.dishCountByShop[b] - idx.dishCountByShop[a])[0];
+  const fattestDishes = idx.dishesByShopId[fattestShopId] || [];
+  const rawShopPayload = byteSize(fattestDishes);
+  const projectedShopPayload = byteSize(fattestDishes.map((x) => ({
+    id: x.id, name: x.name, description: x.description || '', priceText: '', image: '', inCart: 0, likes: null
+  })));
+  console.log('  shop setData dish payload bytes: raw ' + rawShopPayload + ' -> projected ' + projectedShopPayload +
+    ' (shop ' + fattestShopId + ', ' + fattestDishes.length + ' dishes)');
 }
 
 /* ---------------- likes client ---------------- */
@@ -377,7 +878,9 @@ async function testCloudFunction() {
 
 function testMiniProgramSources() {
   const files = [
-    'utils/store.js', 'utils/likes.js', 'utils/search.js',
+    'utils/store.js', 'utils/likes.js', 'utils/search.js', 'utils/motion.js', 'utils/stats.js',
+    'utils/prefs.js', 'utils/filters.js', 'utils/share.js',
+    'utils/feedback.js', 'utils/menuSync.js', 'utils/menuSchema.js',
     'pages/search/search.js', 'pages/shop/shop.js', 'pages/halls/halls.js',
     'pages/cart/cart.js', 'pages/profile/profile.js', 'app.js'
   ];
@@ -388,8 +891,109 @@ function testMiniProgramSources() {
   });
   const searchSrc = fs.readFileSync(path.join(root, 'pages/search/search.js'), 'utf8');
   assert(!/results\.length >= 500/.test(searchSrc), 'search page no longer truncates at 500');
+  assert(/SEARCH_DELAY/.test(searchSrc) && /setTimeout/.test(searchSrc), 'search input is debounced');
+  assert(/results\[' \+ \(start \+ i\) \+ '\]/.test(searchSrc) || /results\[' \+ \(start \+ i\)/.test(searchSrc) || /results\[' \+ \(start/.test(searchSrc), 'search load-more uses incremental path updates');
   const searchWxml = fs.readFileSync(path.join(root, 'pages/search/search.wxml'), 'utf8');
   assert(/goBack/.test(searchWxml), 'search page has back button');
+  const appJson = JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8'));
+  assertEqual(appJson.lazyCodeLoading, 'requiredComponents', 'app.json enables lazyCodeLoading');
+  ['pages/halls/halls.wxml', 'pages/shop/shop.wxml', 'pages/shops/shops.wxml'].forEach((f) => {
+    const wxml = fs.readFileSync(path.join(root, f), 'utf8');
+    assert(/lazy-load/.test(wxml), f + ' lazy-loads list images');
+    const fors = wxml.match(/wx:for="/g) || [];
+    const keys = wxml.match(/wx:key="/g) || [];
+    assert(keys.length >= fors.length, f + ' keeps wx:key on wx:for lists');
+  });
+  const storeSrc = fs.readFileSync(path.join(root, 'utils/store.js'), 'utf8');
+  assert(/format: STORAGE_FORMAT/.test(storeSrc) || /STORAGE_FORMAT/.test(storeSrc), 'store writes compact storage format');
+  assert(/customShops/.test(storeSrc) && /customDishes/.test(storeSrc), 'store persists custom menu deltas');
+  const appWxss = fs.readFileSync(path.join(root, 'app.wxss'), 'utf8');
+  assert(/prefers-reduced-motion:\s*reduce/.test(appWxss), 'app.wxss respects reduced motion');
+  assert(/@keyframes modalIn/.test(appWxss) && /transform:/.test(appWxss), 'modal enter uses transform/opacity');
+  assert(!/transition:[^;]*(max-height|padding|margin|width|height|top|left)/.test(appWxss), 'app.wxss does not animate layout properties');
+  ['pages/halls/halls.wxss', 'pages/shop/shop.wxss'].forEach((f) => {
+    const wxss = fs.readFileSync(path.join(root, f), 'utf8');
+    assert(!/transition:[^;]*(max-height|padding|margin-top)/.test(wxss), f + ' no longer animates collapse layout');
+  });
+  const hallsWxml = fs.readFileSync(path.join(root, 'pages/halls/halls.wxml'), 'utf8');
+  const shopWxml = fs.readFileSync(path.join(root, 'pages/shop/shop.wxml'), 'utf8');
+  const tabWxml = fs.readFileSync(path.join(root, 'custom-tab-bar/index.wxml'), 'utf8');
+  assert(/hover-class="press-hover"/.test(hallsWxml), 'halls cards use unified press hover');
+  assert(/hover-class="press-hover"/.test(shopWxml), 'shop actions use unified press hover');
+  assert(/hover-class="press-hover"/.test(tabWxml), 'tab bar uses unified press hover');
+  const motionSrc = fs.readFileSync(path.join(root, 'utils/motion.js'), 'utf8');
+  assert(/wx\.vibrateShort\(\{\s*type:\s*'light'\s*\}\)/.test(motionSrc), 'haptic helper uses light vibrateShort');
+  const shopJs = fs.readFileSync(path.join(root, 'pages/shop/shop.js'), 'utf8');
+  const cartJs = fs.readFileSync(path.join(root, 'pages/cart/cart.js'), 'utf8');
+  const hallsJs = fs.readFileSync(path.join(root, 'pages/halls/halls.js'), 'utf8');
+  assert(/hapticLight/.test(shopJs) && /hapticLight/.test(cartJs) && /hapticLight/.test(hallsJs), 'key actions trigger light haptic');
+  assert(/searching/.test(searchSrc) && /loadingMore/.test(searchSrc), 'search exposes loading and load-more states');
+  const statsWxml = fs.readFileSync(path.join(root, 'pages/stats/stats.wxml'), 'utf8');
+  assert(/本周/.test(statsWxml) && /本月/.test(statsWxml) && /全部/.test(statsWxml), 'stats page has week/month/all switcher');
+  assert(/花费趋势/.test(statsWxml) && /食堂分布/.test(statsWxml), 'stats page has trend and hall distribution');
+  assert(/常吃菜品/.test(statsWxml) && /常去店铺/.test(statsWxml), 'stats page has dish and shop rankings');
+  const statsWxss = fs.readFileSync(path.join(root, 'pages/stats/stats.wxss'), 'utf8');
+  assert(/tabular-nums/.test(statsWxss), 'stats numbers use tabular figures');
+  assert(/预算/.test(statsWxml), 'stats page has meal budget');
+  const shopWxml2 = fs.readFileSync(path.join(root, 'pages/shop/shop.wxml'), 'utf8');
+  assert(/常吃收藏/.test(shopWxml2) && /踩雷避坑/.test(shopWxml2), 'shop page can favorite or blacklist');
+  assert(/open-type="share"/.test(shopWxml2), 'shop page has native share button');
+  const hallsWxml2 = fs.readFileSync(path.join(root, 'pages/halls/halls.wxml'), 'utf8');
+  assert(/放宽条件/.test(hallsWxml2) && /排除近3天吃过/.test(hallsWxml2), 'randomizer exposes filters and relax action');
+  const searchWxml2 = fs.readFileSync(path.join(root, 'pages/search/search.wxml'), 'utf8');
+  assert(/10元以下/.test(searchWxml2) && /性价比高/.test(searchWxml2), 'search page has price and tag filters');
+  const shopWxml3 = fs.readFileSync(path.join(root, 'pages/shop/shop.wxml'), 'utf8');
+  assert(/纠错上报/.test(shopWxml3), 'shop page has feedback entry');
+  const profileWxml = fs.readFileSync(path.join(root, 'pages/profile/profile.wxml'), 'utf8');
+  assert(/检查更新/.test(profileWxml) && /菜单版本/.test(profileWxml), 'profile shows menu version and update check');
+  const feedbackFn = fs.readFileSync(path.join(root, 'cloudfunctions/feedback/index.js'), 'utf8');
+  assert(/getWXContext\(\)/.test(feedbackFn), 'feedback cloud function reads OPENID');
+  assert(!/event\.openid/.test(feedbackFn) && !/event\.voter/.test(feedbackFn), 'feedback cloud function ignores client identity');
+  assert(/runTransaction/.test(feedbackFn), 'feedback cloud function rate-limits inside a transaction');
+
+  const pages = [
+    ['pages/halls/halls.wxml', 'pages/halls/halls.js'],
+    ['pages/shop/shop.wxml', 'pages/shop/shop.js'],
+    ['pages/search/search.wxml', 'pages/search/search.js'],
+    ['pages/cart/cart.wxml', 'pages/cart/cart.js'],
+    ['pages/stats/stats.wxml', 'pages/stats/stats.js'],
+    ['pages/profile/profile.wxml', 'pages/profile/profile.js'],
+    ['pages/shops/shops.wxml', 'pages/shops/shops.js'],
+    ['custom-tab-bar/index.wxml', 'custom-tab-bar/index.js']
+  ];
+  pages.forEach(([wxmlPath, jsPath]) => {
+    const wxml = fs.readFileSync(path.join(root, wxmlPath), 'utf8');
+    const js = fs.readFileSync(path.join(root, jsPath), 'utf8');
+    const fors = wxml.match(/wx:for="/g) || [];
+    const keys = wxml.match(/wx:key="/g) || [];
+    assert(keys.length >= fors.length, wxmlPath + ' keeps wx:key on every wx:for');
+    const handlerRe = /\b(?:bind|catch)(?::)?[a-zA-Z]+="([A-Za-z_][A-Za-z0-9_]*)"/g;
+    let match;
+    while ((match = handlerRe.exec(wxml))) {
+      const name = match[1];
+      const declared = new RegExp('(?:^|\\n)\\s*(?:async\\s+)?' + name + '\\s*\\(|' + name + '\\s*:\\s*(?:async\\s+)?function|' + name + '\\s*:\\s*\\(');
+      assert(declared.test(js), wxmlPath + ' handler ' + name + ' exists in ' + jsPath);
+    }
+  });
+
+  const wxssFiles = [
+    'app.wxss', 'pages/halls/halls.wxss', 'pages/shop/shop.wxss', 'pages/search/search.wxss',
+    'pages/cart/cart.wxss', 'pages/stats/stats.wxss', 'pages/profile/profile.wxss',
+    'pages/shops/shops.wxss', 'custom-tab-bar/index.wxss'
+  ];
+  wxssFiles.forEach((f) => {
+    const css = fs.readFileSync(path.join(root, f), 'utf8');
+    const blocks = css.match(/@keyframes[^{]+\{[\s\S]*?\n\}/g) || [];
+    blocks.forEach((block) => {
+      const props = block.match(/[a-zA-Z-]+\s*:/g) || [];
+      props.forEach((prop) => {
+        const name = prop.replace(':', '').trim();
+        assert(name === 'transform' || name === 'opacity', f + ' keyframes only animate transform/opacity, found ' + name);
+      });
+    });
+  });
+  const shopWxmlMissing = fs.readFileSync(path.join(root, 'pages/shop/shop.wxml'), 'utf8');
+  assert(/shopMissing/.test(shopWxmlMissing), 'shop page handles missing share-link shops');
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
   assert(/每人每天一票/.test(readme), 'README describes daily voting');
   assert(!/一人一票/.test(readme), 'README no longer says one vote forever');
@@ -399,9 +1003,17 @@ async function main() {
   const seed = require('../data/seed');
   validateSeed(seed);
   testStore(seed);
+  testStorageMigration(seed);
+  testIndexes(seed);
   testSearch(seed);
+  testSearchPagination(seed);
+  testStatsHelpers();
+  testLocalFeatures(seed);
+  await testCloudFeatures(seed);
+  testPerf(seed);
   await testLikes();
   await testCloudFunction();
+  await testFeedbackCloud();
   testMiniProgramSources();
 
   console.log('passed:', passed);

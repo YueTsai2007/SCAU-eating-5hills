@@ -73,6 +73,7 @@ page {
   text-align: center;
   border: none;
   font-weight: 500;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .btn::after {
@@ -177,6 +178,7 @@ page {
   margin: 0;
   line-height: 1;
   box-sizing: border-box;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .stepper-btn.plus {
@@ -202,12 +204,14 @@ page {
   color: #7C867E;
   background: transparent;
   margin-right: 16rpx;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .chip.on {
   background: #E8F3EC;
   color: #176342;
   font-weight: 600;
+  animation: chipOn 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* 状态小标签 */
@@ -239,6 +243,7 @@ page {
   display: flex;
   flex-direction: column;
   align-items: center;
+  animation: fadeRise 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .empty-emoji {
@@ -273,6 +278,12 @@ page {
   justify-content: center;
   z-index: 1000;
   padding: 48rpx;
+  animation: maskIn 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.mask.leaving {
+  animation: maskOut 180ms cubic-bezier(0.4, 0, 1, 1) both;
+  pointer-events: none;
 }
 
 .modal {
@@ -282,6 +293,83 @@ page {
   padding: 36rpx 32rpx 32rpx;
   max-height: 80vh;
   overflow-y: auto;
+  animation: modalIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.mask.leaving .modal {
+  animation: modalOut 180ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+.press-hover {
+  transform: scale(0.98);
+  opacity: 0.88;
+}
+
+.press-hover-soft {
+  opacity: 0.78;
+}
+
+@keyframes maskIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes maskOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes modalIn {
+  from { opacity: 0; transform: scale(0.96) translateY(24rpx); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes modalOut {
+  from { opacity: 1; transform: scale(1) translateY(0); }
+  to { opacity: 0; transform: scale(0.98) translateY(16rpx); }
+}
+
+@keyframes chipOn {
+  from { transform: scale(0.96); opacity: 0.72; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+@keyframes fadeRise {
+  from { opacity: 0; transform: translateY(12rpx); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes votePop {
+  0% { transform: scale(0.86); }
+  62% { transform: scale(1.1); }
+  100% { transform: scale(1); }
+}
+
+@keyframes tickPop {
+  0% { transform: scale(0.72); opacity: 0.4; }
+  64% { transform: scale(1.12); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@keyframes addPop {
+  0% { transform: scale(0.82); }
+  60% { transform: scale(1.12); }
+  100% { transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mask,
+  .mask.leaving,
+  .modal,
+  .mask.leaving .modal,
+  .chip.on,
+  .empty-card,
+  .btn,
+  .chip,
+  .stepper-btn {
+    animation: none !important;
+    transition: none !important;
+  }
 }
 
 .modal-title {
