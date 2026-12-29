@@ -27,24 +27,6 @@ page {
   line-height: 1.55;
 }
 
-@media (prefers-color-scheme: dark) {
-  page {
-    --bg-page: #161A18;
-    --bg-card: #222824;
-    --text-primary: #E8EEE9;
-    --text-secondary: #A3ADA6;
-    --border-subtle: #323A35;
-    --accent: #3E9A6C;
-    --accent-dark: #8FCBAA;
-    --gold: #D4A24A;
-    --gold-bg: #3A3120;
-    --danger: #D08A82;
-    --danger-bg: #3A2826;
-    --glass-bg: rgba(34, 40, 36, 0.96);
-    --glass-bg-blur: rgba(34, 40, 36, 0.76);
-  }
-}
-
 .row {
   display: flex;
   flex-direction: row;
