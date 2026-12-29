@@ -11,6 +11,7 @@
       value="{{kw}}"
       confirm-type="search"
       bindinput="onSearch"
+      bindconfirm="onConfirm"
     />
     <view wx:if="{{kw}}" class="search-clear hit-target" hover-class="press-hover" hover-stay-time="70" bindtap="clearSearch">✕</view>
   </view>
@@ -55,8 +56,7 @@
       <view class="search-count">{{selHallName}} · 共 {{total}} 个结果</view>
 
       <block wx:if="{{windowed}}">
-        <view class="chunk" wx:for="{{chunks}}" wx:key="key" wx:for-item="chunk">
-          <view class="chunk-sentinel" data-index="{{chunk.index}}"></view>
+        <view class="chunk" data-index="{{chunk.index}}" wx:for="{{chunks}}" wx:key="key" wx:for-item="chunk">
           <block wx:if="{{chunk.visible}}">
             <view class="result-grid">
             <view
