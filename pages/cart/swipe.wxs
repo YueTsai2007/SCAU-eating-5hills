@@ -7,6 +7,7 @@ var baseX = 0
 var axis = ''
 var locked = false
 var openRow = null
+var openKey = ''
 
 function clampX(x) {
   if (x > 0) return 0
@@ -14,11 +15,26 @@ function clampX(x) {
   return x
 }
 
+function keyOf(instance) {
+  if (!instance || !instance.getDataset) return ''
+  var ds = instance.getDataset()
+  return (ds && ds.key) ? (ds.key + '') : ''
+}
+
+function hasKey(keys, key) {
+  if (!keys || !key) return false
+  for (var i = 0; i < keys.length; i++) {
+    if ((keys[i] + '') === key) return true
+  }
+  return false
+}
+
 function closeOpenRow(except) {
   if (!openRow || openRow === except) return
   openRow.getState().open = false
   openRow.setStyle({ transform: 'translateX(0px)', transition: EASE })
   openRow = null
+  openKey = ''
 }
 
 function settle(instance, open) {
@@ -27,8 +43,10 @@ function settle(instance, open) {
   if (open) {
     closeOpenRow(instance)
     openRow = instance
+    openKey = keyOf(instance)
   } else if (openRow === instance) {
     openRow = null
+    openKey = ''
   }
 }
 
@@ -83,12 +101,22 @@ function touchcancel(e, ins) {
   locked = false
 }
 
-/* 页面递增 swipeSeq 时收回所有滑开的行 */
-function closeRow(seq, oldSeq, ins, instance) {
-  if (!instance.getState().open) return
-  instance.getState().open = false
-  instance.setStyle({ transform: 'translateX(0px)', transition: EASE })
-  if (openRow === instance) openRow = null
+/* 外层常驻节点同步 swipeState：行被删掉时只丢弃引用，绝不碰已卸载节点 */
+function syncState(newVal, oldVal, ins, instance) {
+  var keys = (newVal && newVal.keys) ? newVal.keys : []
+  var seq = newVal ? newVal.seq : 0
+  var oldSeq = oldVal ? oldVal.seq : seq
+  if (openKey && !hasKey(keys, openKey)) {
+    openRow = null
+    openKey = ''
+    return
+  }
+  if (openRow && seq !== oldSeq) {
+    openRow.getState().open = false
+    openRow.setStyle({ transform: 'translateX(0px)', transition: EASE })
+    openRow = null
+    openKey = ''
+  }
 }
 
 module.exports = {
@@ -96,5 +124,5 @@ module.exports = {
   touchmove: touchmove,
   touchend: touchend,
   touchcancel: touchcancel,
-  closeRow: closeRow
+  syncState: syncState
 }

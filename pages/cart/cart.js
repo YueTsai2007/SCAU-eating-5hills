@@ -12,6 +12,7 @@ Page({
     doneCount: 0,
     todoText: '',
     swipeSeq: 0,
+    swipeState: { seq: 0, keys: [] },
     cartSplit: false,
     layoutBp: 'phone',
     windowWidth: 375
@@ -90,6 +91,7 @@ Page({
     const lines = d.cart.slice().sort((a, b) => a.shopId - b.shopId || a.dishId - b.dishId);
     const byShop = {};
     const groups = [];
+    const liveLineKeys = [];
     lines.forEach((l) => {
       let g = byShop[l.shopId];
       if (!g) {
@@ -98,8 +100,10 @@ Page({
         groups.push(g);
       }
       const price = format.priceParts(format.yuan(l.price));
+      const lineKey = l.dishId + ':' + (l.note || '') + ':' + (l.size || '');
+      liveLineKeys.push(lineKey);
       g.lines.push({
-        lineKey: l.dishId + ':' + (l.note || '') + ':' + (l.size || ''),
+        lineKey,
         dishId: l.dishId,
         note: l.note || '',
         size: l.size || '',
@@ -116,7 +120,18 @@ Page({
     const count = d.cart.reduce((s, l) => s + l.quantity, 0);
     const doneCount = d.cart.filter((l) => l.done).reduce((s, l) => s + l.quantity, 0);
     const todoCents = d.cart.filter((l) => !l.done).reduce((s, l) => s + l.price * l.quantity, 0);
-    this.setData({ groups, count, doneCount, todoText: todoCents ? format.yuan(todoCents) : '' });
+    const prevKeys = this._liveLineKeys || [];
+    let swipeSeq = this.data.swipeSeq || 0;
+    if (prevKeys.some((key) => liveLineKeys.indexOf(key) < 0)) swipeSeq += 1;
+    this._liveLineKeys = liveLineKeys.slice();
+    this.setData({
+      groups,
+      count,
+      doneCount,
+      todoText: todoCents ? format.yuan(todoCents) : '',
+      swipeSeq,
+      swipeState: { seq: swipeSeq, keys: liveLineKeys }
+    });
     this.syncBadge();
   },
 
@@ -172,7 +187,11 @@ Page({
   },
 
   swipeEat(e) {
-    this.setData({ swipeSeq: this.data.swipeSeq + 1 });
+    const swipeSeq = (this.data.swipeSeq || 0) + 1;
+    this.setData({
+      swipeSeq,
+      swipeState: { seq: swipeSeq, keys: (this.data.swipeState && this.data.swipeState.keys) || this._liveLineKeys || [] }
+    });
     const { dishid, note, size } = e.currentTarget.dataset;
     const line = store.load().cart.find((l) =>
       l.dishId === Number(dishid) && (l.note || '') === (note || '') && (l.size || '') === (size || ''));

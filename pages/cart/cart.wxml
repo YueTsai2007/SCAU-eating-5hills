@@ -1,5 +1,5 @@
 <wxs module="swipe" src="./swipe.wxs"></wxs>
-<view class="list-page {{cartSplit ? 'cart-split' : ''}} {{layoutBp ? 'bp-' + layoutBp : ''}}">
+<view class="list-page {{cartSplit ? 'cart-split' : ''}} {{layoutBp ? 'bp-' + layoutBp : ''}}" prop="{{swipeState}}" change:prop="{{swipe.syncState}}">
   <view class="header">
     <view class="logo-box">🧾</view>
     <view class="grow">
@@ -25,13 +25,13 @@
           </view>
           <view
             class="line swipe-front {{item.done ? 'done' : ''}}"
+            data-key="{{item.lineKey}}"
             data-dishid="{{item.dishId}}" data-note="{{item.note}}" data-size="{{item.size}}"
             data-ww="{{windowWidth}}"
             bindtouchstart="{{swipe.touchstart}}"
             bindtouchmove="{{swipe.touchmove}}"
             bindtouchend="{{swipe.touchend}}"
             bindtouchcancel="{{swipe.touchcancel}}"
-            prop="{{swipeSeq}}" change:prop="{{swipe.closeRow}}"
           >
             <view class="check {{item.done ? 'on' : ''}}"
               hover-class="press-hover" hover-stay-time="70"

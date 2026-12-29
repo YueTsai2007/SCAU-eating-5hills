@@ -68,8 +68,36 @@ Page({
   },
 
   onLoad() {
+    this._hidden = false;
+    this._unloaded = false;
+    this._refreshGen = 0;
     this.applyLayout();
     this._layoutOff = layout.onWindowResize(() => this.applyLayout());
+  },
+
+  kpiTargets(kpis) {
+    return {
+      spend: (kpis && kpis.spendCents != null) ? kpis.spendCents : this.parseYuan(kpis && kpis.spendText),
+      times: (kpis && kpis.times) || 0,
+      avg: this.parseYuan(kpis && kpis.avgMealText),
+      daily: this.parseYuan(kpis && kpis.dailyAvgText)
+    };
+  },
+
+  snapKpis() {
+    const kpis = this.data.kpis || this._kpiTarget;
+    if (!kpis) return;
+    const to = this.kpiTargets(kpis);
+    this._kpiSpend = to.spend;
+    this._kpiTimes = to.times;
+    this._kpiAvg = to.avg;
+    this._kpiDaily = to.daily;
+    this.setData({
+      kpiSpendText: kpis.spendText || tween.formatTweenMoney(to.spend),
+      kpiTimes: to.times,
+      kpiAvgText: kpis.avgMealText || '—',
+      kpiDailyText: kpis.dailyAvgText || '—'
+    });
   },
 
   stopKpis() {
@@ -77,14 +105,20 @@ Page({
       this._kpiCancel();
       this._kpiCancel = null;
     }
+    this.snapKpis();
   },
 
   onHide() {
+    this._hidden = true;
     this.stopKpis();
   },
 
   onUnload() {
-    this.stopKpis();
+    this._unloaded = true;
+    if (this._kpiCancel) {
+      this._kpiCancel();
+      this._kpiCancel = null;
+    }
     if (this._layoutOff) {
       this._layoutOff();
       this._layoutOff = null;
@@ -92,6 +126,7 @@ Page({
   },
 
   onShow() {
+    this._hidden = false;
     this.applyLayout();
     if (typeof this.getTabBar === 'function' && this.getTabBar()) {
       const bar = this.getTabBar();
@@ -102,6 +137,7 @@ Page({
     const year = keep ? this.data.year : now.getFullYear();
     const month = keep ? this.data.month : now.getMonth() + 1;
     if (year !== this.data.year || month !== this.data.month) this.setData({ year, month });
+    this.stopKpis();
     this.refresh();
     if (typeof this.getTabBar === 'function' && this.getTabBar() && this.getTabBar().syncCart) {
       this.getTabBar().syncCart();
@@ -148,6 +184,7 @@ Page({
       this.data.month
     );
     const reduced = false;
+    const gen = (this._refreshGen = (this._refreshGen || 0) + 1);
     this.setData({
       periodLabel: view.periodLabel,
       canNextMonth: view.canNextMonth,
@@ -162,34 +199,45 @@ Page({
       budget,
       chartPlay: false
     }, () => {
+      if (this._unloaded || gen !== this._refreshGen) return;
+      if (this._hidden) {
+        this._kpiTarget = view.kpis;
+        this.snapKpis();
+        return;
+      }
       this.playKpis(view.kpis, reduced);
       this.setData({ chartPlay: true });
     });
   },
 
   playKpis(kpis, reduced) {
-    if (this._kpiCancel) this._kpiCancel();
-    const spendTo = (kpis && kpis.spendCents != null) ? kpis.spendCents : this.parseYuan(kpis && kpis.spendText);
-    const timesTo = (kpis && kpis.times) || 0;
-    const avgTo = this.parseYuan(kpis && kpis.avgMealText);
-    const dailyTo = this.parseYuan(kpis && kpis.dailyAvgText);
+    if (this._kpiCancel) {
+      this._kpiCancel();
+      this._kpiCancel = null;
+    }
+    this._kpiTarget = kpis;
+    const to = this.kpiTargets(kpis);
     const fromSpend = this._kpiSpend || 0;
     const fromTimes = this._kpiTimes || 0;
     const fromAvg = this._kpiAvg || 0;
     const fromDaily = this._kpiDaily || 0;
     const opts = { reducedMotion: reduced };
     const cancel = tween.tweenNumber(0, 1, 200, (p) => {
+      const spend = fromSpend + (to.spend - fromSpend) * p;
+      const times = fromTimes + (to.times - fromTimes) * p;
+      const avg = fromAvg + (to.avg - fromAvg) * p;
+      const daily = fromDaily + (to.daily - fromDaily) * p;
+      this._kpiSpend = spend;
+      this._kpiTimes = times;
+      this._kpiAvg = avg;
+      this._kpiDaily = daily;
       this.setData({
-        kpiSpendText: tween.formatTweenMoney(fromSpend + (spendTo - fromSpend) * p),
-        kpiTimes: Math.round(fromTimes + (timesTo - fromTimes) * p),
-        kpiAvgText: kpis && kpis.avgMealText === '—' ? '—' : tween.formatTweenMoney(fromAvg + (avgTo - fromAvg) * p),
-        kpiDailyText: kpis && kpis.dailyAvgText === '—' ? '—' : tween.formatTweenMoney(fromDaily + (dailyTo - fromDaily) * p)
+        kpiSpendText: tween.formatTweenMoney(spend),
+        kpiTimes: Math.round(times),
+        kpiAvgText: kpis && kpis.avgMealText === '—' ? '—' : tween.formatTweenMoney(avg),
+        kpiDailyText: kpis && kpis.dailyAvgText === '—' ? '—' : tween.formatTweenMoney(daily)
       });
     }, opts);
-    this._kpiSpend = spendTo;
-    this._kpiTimes = timesTo;
-    this._kpiAvg = avgTo;
-    this._kpiDaily = dailyTo;
     this._kpiCancel = cancel;
   },
 

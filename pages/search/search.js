@@ -106,6 +106,7 @@ Page({
     if (kw !== this.data.kw) this.setData({ kw });
     if (this._searchTimer) clearTimeout(this._searchTimer);
     if (!kw && !this.data.filterOn) {
+      this.bumpSearchGen();
       this._allResults = [];
       this._hallResults = [];
       this.disconnectWindow();
@@ -115,7 +116,8 @@ Page({
       });
       return;
     }
-    if (!this.data.searching) this.setData({ searching: true });
+    this.bumpSearchGen();
+    this.setData({ searching: true, loadingMore: false });
     this._searchTimer = setTimeout(() => this.doSearch(kw), this.SEARCH_DELAY);
   },
 
@@ -171,7 +173,12 @@ Page({
     this.setData({ recentSearches: prefs.recentSearches });
   },
 
+  bumpSearchGen() {
+    this._searchGen = (this._searchGen || 0) + 1;
+  },
+
   doSearch(kw) {
+    this.bumpSearchGen();
     store.ensureSearchIndex();
     const d = store.load();
     const found = searchUtil.searchDishes(d, kw || '', format.yuan);
@@ -226,14 +233,14 @@ Page({
   setPriceBand(e) {
     const band = e.currentTarget.dataset.band || '';
     const next = this.data.priceBand === band ? '' : band;
-    this.setData({ priceBand: next, filterOn: !!(next || this.data.tag) });
+    this.setData({ priceBand: next, filterOn: !!(next || this.data.tag), loadingMore: false });
     this.doSearch(this.data.kw);
   },
 
   setTag(e) {
     const tag = e.currentTarget.dataset.tag || '';
     const next = this.data.tag === tag ? '' : tag;
-    this.setData({ tag: next, filterOn: !!(this.data.priceBand || next) });
+    this.setData({ tag: next, filterOn: !!(this.data.priceBand || next), loadingMore: false });
     this.doSearch(this.data.kw);
   },
 
@@ -245,18 +252,21 @@ Page({
     const hallId = Number((e.detail && (e.detail.hallId || e.detail.id)) || e.currentTarget.dataset.hallId) || 0;
     const hall = this.data.searchHalls.find((h) => h.hallId === hallId);
     if (!hall) return;
+    this.bumpSearchGen();
     this.rememberSearch(this.data.kw);
     this._hallResults = (this._allResults || []).filter((x) => x.hallId === hallId);
     const first = this._hallResults.slice(0, this.SEARCH_PAGE);
     this.setData({
       searchStep: 'dishes',
       selHallName: hall.hallName,
-      total: this._hallResults.length
+      total: this._hallResults.length,
+      loadingMore: false
     });
     this.applyRendered(first, first.length < this._hallResults.length);
   },
 
   backToSearchHalls() {
+    this.bumpSearchGen();
     this._hallResults = [];
     this.disconnectWindow();
     this.setData({
@@ -266,7 +276,8 @@ Page({
       chunks: [],
       windowed: false,
       total: (this._allResults || []).length,
-      hasMore: false
+      hasMore: false,
+      loadingMore: false
     });
   },
 
@@ -326,7 +337,11 @@ Page({
       return;
     }
     if (this.data.loadingMore) return;
+    const gen = this._searchGen || 0;
     this.setData({ loadingMore: true }, () => {
+      if (gen !== (this._searchGen || 0) || this.data.searchStep !== 'dishes' || this._hallResults !== all) {
+        return;
+      }
       const batch = all.slice(start, start + this.SEARCH_PAGE);
       const nextLen = start + batch.length;
       const hasMore = nextLen < all.length;
@@ -373,6 +388,7 @@ Page({
       clearTimeout(this._searchTimer);
       this._searchTimer = null;
     }
+    this.bumpSearchGen();
     this._allResults = [];
     this._hallResults = [];
     this.disconnectWindow();
