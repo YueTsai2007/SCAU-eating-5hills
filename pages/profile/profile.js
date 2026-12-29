@@ -3,6 +3,7 @@ const config = require('../../config');
 const likes = require('../../utils/likes');
 const voteIcons = require('../../utils/vote-icons');
 const motion = require('../../utils/motion');
+const prefsUtil = require('../../utils/prefs');
 
 /* 作者点赞目标：全 app 唯一 */
 const AUTHOR_TARGET = 'a:app';
@@ -14,7 +15,9 @@ Page({
     dishCount: 0,
     seedText: '',
     voteIcons: voteIcons,
-    authorLikes: null
+    authorLikes: null,
+    favItems: [],
+    banItems: []
   },
 
   onShareAppMessage() {
@@ -68,15 +71,59 @@ Page({
     }
   },
 
+  collectMarks(ids, kind, mark) {
+    const prefs = store.getPrefs();
+    return (ids || []).map((id) => {
+      if (kind === 'shops') {
+        const shop = store.shopById(id);
+        if (!shop) return null;
+        return {
+          key: 's' + id,
+          kind: 'shops',
+          id,
+          shopId: id,
+          title: shop.name,
+          note: prefsUtil.noteOf(prefs, 'shops', id),
+          mark
+        };
+      }
+      const dish = store.dishById(id);
+      if (!dish) return null;
+      const shop = store.shopById(dish.shopId);
+      return {
+        key: 'd' + id,
+        kind: 'dishes',
+        id,
+        shopId: dish.shopId,
+        dishId: id,
+        title: dish.name,
+        sub: shop ? shop.name : '',
+        note: prefsUtil.noteOf(prefs, 'dishes', id),
+        mark
+      };
+    }).filter(Boolean);
+  },
+
+  openMark(e) {
+    const { shopId, dishId, title } = e.currentTarget.dataset;
+    wx.navigateTo({
+      url: '/pages/shop/shop?shopId=' + shopId + '&name=' + encodeURIComponent(title || '店铺') +
+        '&dish=' + (dishId || 0)
+    });
+  },
+
   refresh() {
     const rev = store.revision();
     if (this._ready && this._storeRev === rev) return;
     this._storeRev = rev;
     this._ready = true;
     const d = store.load();
+    const prefs = store.getPrefs();
     this.setData({
       shopCount: d.shops.length,
-      dishCount: d.dishes.length
+      dishCount: d.dishes.length,
+      favItems: this.collectMarks(prefs.favShops, 'shops', 'fav').concat(this.collectMarks(prefs.favDishes, 'dishes', 'fav')),
+      banItems: this.collectMarks(prefs.banShops, 'shops', 'ban').concat(this.collectMarks(prefs.banDishes, 'dishes', 'ban'))
     });
   }
 });

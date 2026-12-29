@@ -33,7 +33,7 @@ function searchDishes(d, kw, formatYuan) {
   (idx.searchRows || []).forEach((row) => {
     const dish = row.dish;
     if (!dish || !dish.name) return;
-    if (row.nameLower.indexOf(needle) < 0 && dish.name.indexOf(kw) < 0) return;
+    if (needle && row.nameLower.indexOf(needle) < 0 && dish.name.indexOf(kw) < 0) return;
     const shop = shopMap[dish.shopId];
     let priceText = dish.price ? formatYuan(dish.price) : '';
     if (Array.isArray(dish.sizes) && dish.sizes.length) {

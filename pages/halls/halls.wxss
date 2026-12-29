@@ -36,6 +36,68 @@ page {
   color: #A8B0A8;
 }
 
+.quick-filters {
+  white-space: nowrap;
+  margin: 12rpx 30rpx 0;
+  flex-shrink: 0;
+}
+
+.quick-chip {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 12rpx;
+  padding: 10rpx 20rpx;
+  border-radius: 999rpx;
+  background: #ffffff;
+  color: #5A635D;
+  font-size: 22rpx;
+  border: 2rpx solid #E8ECE7;
+}
+
+.quick-chip.on {
+  background: #E8F3EC;
+  color: #176342;
+  border-color: #31845D;
+  font-weight: 600;
+}
+
+.rnd-filter-toggle {
+  margin-top: 16rpx;
+  color: #31845D;
+  font-size: 24rpx;
+  font-weight: 600;
+}
+
+.rnd-filters {
+  margin-top: 12rpx;
+}
+
+.rnd-label {
+  font-size: 22rpx;
+  color: #7C867E;
+  margin-bottom: 8rpx;
+}
+
+.rnd-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  margin-bottom: 10rpx;
+}
+
+.rnd-empty {
+  margin-top: 16rpx;
+  padding: 16rpx;
+  background: #FFF7E6;
+  border-radius: 16rpx;
+  color: #8C5A00;
+  font-size: 24rpx;
+}
+
+.share-btn {
+  margin-top: 16rpx;
+}
+
 /* 问候语 */
 .greet {
   padding: 20rpx 36rpx 8rpx;

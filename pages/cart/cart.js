@@ -2,6 +2,7 @@ const store = require('../../utils/store');
 const sync = require('../../utils/sync');
 const format = require('../../utils/format');
 const motion = require('../../utils/motion');
+const share = require('../../utils/share');
 
 Page({
   data: {
@@ -11,7 +12,24 @@ Page({
   },
 
   onShareAppMessage() {
-    return { title: '华农食堂 · 我的想吃清单', path: '/pages/cart/cart' };
+    const cart = store.load().cart || [];
+    const first = cart[0];
+    let info = null;
+    if (first) {
+      const shop = store.shopById(first.shopId);
+      const hall = shop ? store.hallById(shop.hallId) : null;
+      info = {
+        hallName: hall ? hall.name : '',
+        floor: shop ? shop.floor : 0,
+        shopName: first.shopName,
+        dishName: first.dishName,
+        priceCents: first.price
+      };
+    }
+    return {
+      title: share.cartShareTitle(cart.length, info),
+      path: first ? share.shopSharePath(first.shopId, first.dishId) : '/pages/cart/cart'
+    };
   },
 
   onShow() {

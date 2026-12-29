@@ -17,6 +17,19 @@
     <view class="muted export-hint">复制后可粘贴替换 data/seed.js，用于发布新菜单。</view>
   </view>
 
+  <view class="card">
+    <view class="section-title">常吃收藏 / 踩雷避坑</view>
+    <view wx:if="{{!favItems.length && !banItems.length}}" class="muted">在店铺页给店铺或菜品点「常吃收藏」或「踩雷避坑」，就会汇总到这里。</view>
+    <view class="mark-item" wx:for="{{favItems}}" wx:key="key" data-shop-id="{{item.shopId}}" data-dish-id="{{item.dishId}}" data-title="{{item.title}}" bindtap="openMark">
+      <view class="mark-name">❤ {{item.title}}</view>
+      <view class="muted">{{item.sub || '店铺'}}{{item.note ? ' · ' + item.note : ''}}</view>
+    </view>
+    <view class="mark-item" wx:for="{{banItems}}" wx:key="key" data-shop-id="{{item.shopId}}" data-dish-id="{{item.dishId}}" data-title="{{item.title}}" bindtap="openMark">
+      <view class="mark-name ban">踩雷 {{item.title}}</view>
+      <view class="muted">{{item.sub || '店铺'}}{{item.note ? ' · ' + item.note : ''}}</view>
+    </view>
+  </view>
+
   <view class="card about">
     <view class="section-title">关于</view>
     <view class="row"><view class="grow muted">版本</view><view>v{{version}}</view></view>

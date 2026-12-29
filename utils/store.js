@@ -12,6 +12,7 @@ const DATA_KEY = 'hc_data';
 const EATLOG_KEY = 'hc_eatlog';
 const STORAGE_FORMAT = 2;
 const seed = require('../data/seed');
+const prefsUtil = require('./prefs');
 
 let cache = null;
 let index = null;
@@ -99,7 +100,8 @@ function emptyUserState() {
     customDishes: [],
     removedShopIds: [],
     removedDishIds: [],
-    imageIds: { shops: {}, dishes: {} }
+    imageIds: { shops: {}, dishes: {} },
+    prefs: prefsUtil.defaultPrefs()
   };
 }
 
@@ -250,6 +252,7 @@ function assembleFromUser(user) {
   applyRemovals(d, state.removedShopIds, state.removedDishIds);
   ensureFloors(d);
   refreshCartSnapshots(d);
+  d.prefs = prefsUtil.normalizePrefs(state.prefs);
   return d;
 }
 
@@ -277,9 +280,11 @@ function migrateRaw(raw) {
       shops: asImageMap(raw.imageIds && raw.imageIds.shops),
       dishes: asImageMap(raw.imageIds && raw.imageIds.dishes)
     };
+    user.prefs = prefsUtil.normalizePrefs(raw.prefs);
     const dirty = raw.seedVersion !== seed.version ||
       !Array.isArray(raw.cart) || !Array.isArray(raw.orders) ||
-      !Array.isArray(raw.customShops) || !Array.isArray(raw.customDishes);
+      !Array.isArray(raw.customShops) || !Array.isArray(raw.customDishes) ||
+      !raw.prefs;
     return { user, migrated: dirty };
   }
 
@@ -287,6 +292,7 @@ function migrateRaw(raw) {
   user.seedVersion = raw.seedVersion || 0;
   user.cart = Array.isArray(raw.cart) ? raw.cart : [];
   user.orders = Array.isArray(raw.orders) ? raw.orders : [];
+  user.prefs = prefsUtil.normalizePrefs(raw.prefs);
 
   const seedShopIds = seedIdSet(seed.shops);
   const seedDishIds = seedIdSet(seed.dishes);
@@ -380,6 +386,7 @@ function extractUserState(d) {
   (seed.dishes || []).forEach((x) => {
     if (!presentDishes[x.id]) user.removedDishIds.push(x.id);
   });
+  user.prefs = prefsUtil.normalizePrefs(d.prefs);
   return user;
 }
 
@@ -976,6 +983,19 @@ function setImageId(entity, id, imageId) {
 }
 
 /** 退出登录时清空业务数据，仅保留食堂与示例店铺（与 Android resetForLogout 一致）。 */
+function getPrefs() {
+  const d = load();
+  d.prefs = prefsUtil.normalizePrefs(d.prefs);
+  return d.prefs;
+}
+
+function savePrefs(prefs) {
+  const d = load();
+  d.prefs = prefsUtil.normalizePrefs(prefs);
+  save(d);
+  return d.prefs;
+}
+
 function resetForLogout() {
   const d = load();
   const fresh = seedHasMenu()
@@ -986,6 +1006,7 @@ function resetForLogout() {
   d.halls = fresh.halls;
   d.cart = [];
   d.orders = [];
+  d.prefs = prefsUtil.defaultPrefs();
   d.seedVersion = seed.version;
   save(d);
   saveImagesMap({});
@@ -1006,5 +1027,6 @@ module.exports = {
   exportCloudSnapshot, replaceCloudSnapshot,
   pendingCloudImages, cloudImagesNeedingDownload, setImageId,
   resetForLogout,
+  getPrefs, savePrefs,
   DATA_KEY, STORAGE_FORMAT
 };

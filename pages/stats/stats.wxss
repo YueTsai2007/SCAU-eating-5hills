@@ -107,6 +107,63 @@ page {
   color: #202720;
 }
 
+.budget-card {
+  margin-top: 16rpx;
+  background: #ffffff;
+  border-radius: 24rpx;
+  padding: 24rpx;
+}
+
+.budget-meta, .budget-daily {
+  font-size: 24rpx;
+  color: #5A635D;
+  font-variant-numeric: tabular-nums;
+}
+
+.budget-track {
+  margin: 12rpx 0;
+  height: 16rpx;
+  background: #F0F3EF;
+  border-radius: 999rpx;
+  overflow: hidden;
+}
+
+.budget-fill {
+  height: 100%;
+  background: #31845D;
+}
+
+.budget-fill.warn { background: #C98A2D; }
+.budget-fill.over { background: #C45C4A; }
+
+.budget-edit {
+  display: flex;
+  align-items: center;
+  margin-top: 16rpx;
+  gap: 12rpx;
+}
+
+.budget-input {
+  flex: 1;
+  background: #F6F8F5;
+  border-radius: 16rpx;
+  padding: 12rpx 16rpx;
+  font-size: 24rpx;
+}
+
+.budget-btn {
+  padding: 12rpx 20rpx;
+  border-radius: 16rpx;
+  background: #31845D;
+  color: #ffffff;
+  font-size: 24rpx;
+}
+
+.budget-btn.ghost {
+  background: #F0F3EF;
+  color: #5A635D;
+}
+
 .kpi-grid {
   display: flex;
   flex-wrap: wrap;

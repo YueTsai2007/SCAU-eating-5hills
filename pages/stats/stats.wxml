@@ -21,6 +21,22 @@
     </view>
     <view class="period-label" wx:else>{{periodLabel}}</view>
 
+    <view class="budget-card" wx:if="{{range !== 'all'}}">
+      <view class="panel-title">{{range === 'week' ? '本周餐费预算' : '本月餐费预算'}}</view>
+      <view wx:if="{{budget.enabled}}">
+        <view class="budget-meta">已花 {{budget.spentText}} / {{budget.capText}} · 剩余 {{budget.remainText}}</view>
+        <view class="budget-track">
+          <view class="budget-fill {{budget.state}}" style="width: {{budget.pct}}%;"></view>
+        </view>
+        <view class="budget-daily">日均可用 {{budget.dailyText}} · 还剩 {{budget.remainDays}} 天</view>
+      </view>
+      <view class="budget-edit">
+        <input class="budget-input" type="digit" value="{{budgetDraft}}" placeholder="输入预算金额，如 600" bindinput="onBudgetInput" />
+        <view class="budget-btn" hover-class="press-hover" hover-stay-time="70" bindtap="saveBudget">保存</view>
+        <view wx:if="{{budget.enabled}}" class="budget-btn ghost" hover-class="press-hover" hover-stay-time="70" bindtap="clearBudget">清除</view>
+      </view>
+    </view>
+
     <block wx:if="{{!empty}}">
       <view class="kpi-grid">
         <view class="kpi-card">

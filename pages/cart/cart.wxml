@@ -6,6 +6,7 @@
       <view class="h-title">想吃清单</view>
       <view class="h-sub">去食堂前先存好 · 到了照着吃</view>
     </view>
+    <button class="share-mini" open-type="share" hover-class="press-hover" hover-stay-time="70">分享</button>
   </view>
 
   <block wx:if="{{count}}">

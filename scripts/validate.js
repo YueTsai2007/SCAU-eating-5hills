@@ -351,6 +351,93 @@ function bench(fn, n) {
   return Number(t1 - t0) / 1e6 / n;
 }
 
+function testLocalFeatures(seed) {
+  const prefsUtil = require('../utils/prefs');
+  const filters = require('../utils/filters');
+  const share = require('../utils/share');
+  const stats = require('../utils/stats');
+
+  resetStorage();
+  const store = reload('../utils/store');
+  store.resetCache();
+  store.init();
+  store.load();
+  const shop = seed.shops[0];
+  const dish = seed.dishes.find((d) => d.shopId === shop.id && d.price > 0);
+  let prefs = store.getPrefs();
+  prefs = prefsUtil.toggleMark(prefs, 'shops', shop.id, 'fav');
+  prefs = prefsUtil.toggleMark(prefs, 'dishes', dish.id, 'ban');
+  prefs = prefsUtil.setNote(prefs, 'dishes', dish.id, '微辣就很辣，而且这句话会被截断到六十字以内吗？再补一些字确认上限');
+  prefs.random.budgetCap = 1500;
+  prefs.budget.monthCents = 60000;
+  store.savePrefs(prefs);
+  store.resetCache();
+  const kept = store.getPrefs();
+  assertEqual(prefsUtil.markOf(kept, 'shops', shop.id), 'fav', 'favorite shop survives reload');
+  assertEqual(prefsUtil.markOf(kept, 'dishes', dish.id), 'ban', 'blacklist dish survives reload');
+  assert(kept.notes.dishes[String(dish.id)].length <= 60, 'private note is capped at 60 chars');
+  assertEqual(kept.budget.monthCents, 60000, 'month budget survives reload');
+
+  const stored = wx.getStorageSync('hc_data');
+  stored.seedVersion = seed.version - 1;
+  wx.setStorageSync('hc_data', stored);
+  store.resetCache();
+  store.load();
+  const afterUpgrade = store.getPrefs();
+  assertEqual(prefsUtil.markOf(afterUpgrade, 'shops', shop.id), 'fav', 'favorite survives seed upgrade');
+  assertEqual(afterUpgrade.random.budgetCap, 1500, 'randomizer prefs survive seed upgrade');
+
+  const spicy = { id: 1, shopId: 1, name: '麻辣香锅', category: '香锅', description: '', price: 1800 };
+  const soup = { id: 2, shopId: 1, name: '牛肉汤粉', category: '汤粉', description: '', price: 1200 };
+  const mild = { id: 3, shopId: 1, name: '番茄炒蛋饭', category: '盖浇饭', description: '', price: 1400 };
+  const d = {
+    halls: [{ id: 1, name: '荷园', floors: [1] }],
+    shops: [{ id: 1, hallId: 1, name: '测试店', floor: 1 }],
+    dishes: [spicy, soup, mild]
+  };
+  const randomPrefs = prefsUtil.defaultPrefs();
+  randomPrefs.random.budgetCap = 1500;
+  randomPrefs.random.avoidSpicy = true;
+  randomPrefs.random.avoidSoupNoodle = true;
+  const pool = filters.buildRandomPool(d, randomPrefs, { now: new Date(2026, 11, 29), logs: [] });
+  assertEqual(pool.length, 1, 'randomizer keeps only dishes matching budget and avoid filters');
+  assertEqual(pool[0].dishId, 3, 'randomizer remaining dish is the mild rice');
+  const recentPool = filters.buildRandomPool(d, Object.assign(prefsUtil.defaultPrefs(), {
+    random: Object.assign(prefsUtil.defaultPrefs().random, { excludeRecent: true })
+  }), {
+    now: new Date(2026, 11, 29),
+    logs: [{ dishId: 3, date: '2026-12-28' }]
+  });
+  assert(!recentPool.some((x) => x.dishId === 3), 'randomizer excludes dishes eaten in last 3 days');
+
+  assert(filters.matchPriceBand(900, 'lt10'), 'price band lt10');
+  assert(!filters.matchPriceBand(1600, '10to15'), 'price band 10-15 excludes 16 yuan');
+  assert(filters.matchTag({ id: 9, name: '皮蛋瘦肉粥', category: '粥', price: 800 }, { name: '粥店' }, 'breakfast'), 'breakfast tag matches congee');
+  assert(filters.matchTag({ id: 10, name: '烤羊肉串', category: '烧烤', price: 300 }, { name: '烧烤' }, 'night'), 'night tag matches bbq');
+  const rows = filters.filterSearchRows(
+    [{ dishId: 3, shopId: 1, dish: mild }, { dishId: 1, shopId: 1, dish: spicy }],
+    { 1: { id: 1, hallId: 1, name: '测试店' } },
+    { priceBand: '10to15' }
+  );
+  assertEqual(rows.length, 1, 'price filter keeps only matching dishes');
+
+  const budget = stats.buildBudgetView('month', 20000, { monthCents: 60000, weekCents: 0 }, new Date(2026, 11, 29), 2026, 12);
+  assert(budget.enabled, 'budget view enabled when cap set');
+  assertEqual(budget.remainCents, 40000, 'budget remaining is cap minus spent');
+  assertEqual(budget.remainDays, 3, 'December 29 has 3 days left including today');
+  assertEqual(budget.dailyText, '¥133.33', 'daily allowance is remaining divided by remaining days');
+  const over = stats.buildBudgetView('week', 20000, { monthCents: 0, weekCents: 15000 }, new Date(2026, 11, 29), 2026, 12);
+  assertEqual(over.state, 'over', 'over-budget state when spent exceeds cap');
+
+  assertEqual(
+    share.shopSharePath(12, 34),
+    '/pages/shop/shop?id=12&dishId=34',
+    'share path deep-links shop and dish'
+  );
+  const title = share.mealShareTitle({ hallName: '芷园', floor: 2, shopName: '某档口', dishName: '招牌饭', priceCents: 1400 });
+  assert(title.indexOf('约饭吗？去吃【芷园 · 二楼 · 某档口】招牌饭 ¥14') >= 0, 'share title includes canteen floor shop dish price');
+}
+
 function testStatsHelpers() {
   const stats = require('../utils/stats');
   const now = new Date(2026, 11, 29); // 周二
@@ -638,6 +725,7 @@ async function testCloudFunction() {
 function testMiniProgramSources() {
   const files = [
     'utils/store.js', 'utils/likes.js', 'utils/search.js', 'utils/motion.js', 'utils/stats.js',
+    'utils/prefs.js', 'utils/filters.js', 'utils/share.js',
     'pages/search/search.js', 'pages/shop/shop.js', 'pages/halls/halls.js',
     'pages/cart/cart.js', 'pages/profile/profile.js', 'app.js'
   ];
@@ -691,6 +779,14 @@ function testMiniProgramSources() {
   assert(/常吃菜品/.test(statsWxml) && /常去店铺/.test(statsWxml), 'stats page has dish and shop rankings');
   const statsWxss = fs.readFileSync(path.join(root, 'pages/stats/stats.wxss'), 'utf8');
   assert(/tabular-nums/.test(statsWxss), 'stats numbers use tabular figures');
+  assert(/预算/.test(statsWxml), 'stats page has meal budget');
+  const shopWxml2 = fs.readFileSync(path.join(root, 'pages/shop/shop.wxml'), 'utf8');
+  assert(/常吃收藏/.test(shopWxml2) && /踩雷避坑/.test(shopWxml2), 'shop page can favorite or blacklist');
+  assert(/open-type="share"/.test(shopWxml2), 'shop page has native share button');
+  const hallsWxml2 = fs.readFileSync(path.join(root, 'pages/halls/halls.wxml'), 'utf8');
+  assert(/放宽条件/.test(hallsWxml2) && /排除近3天吃过/.test(hallsWxml2), 'randomizer exposes filters and relax action');
+  const searchWxml2 = fs.readFileSync(path.join(root, 'pages/search/search.wxml'), 'utf8');
+  assert(/10元以下/.test(searchWxml2) && /性价比高/.test(searchWxml2), 'search page has price and tag filters');
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
   assert(/每人每天一票/.test(readme), 'README describes daily voting');
   assert(!/一人一票/.test(readme), 'README no longer says one vote forever');
@@ -705,6 +801,7 @@ async function main() {
   testSearch(seed);
   testSearchPagination(seed);
   testStatsHelpers();
+  testLocalFeatures(seed);
   testPerf(seed);
   await testLikes();
   await testCloudFunction();

@@ -4,6 +4,14 @@
     <text class="search-ico">🔍</text>
     <text class="search-ph-txt">想吃啥？搜菜名，比如 猪脚饭</text>
   </view>
+  <scroll-view class="quick-filters" scroll-x enhanced show-scrollbar="{{false}}">
+    <view class="quick-chip" hover-class="press-hover" hover-stay-time="70" data-price="lt10" bindtap="goQuickFilter">10元以下</view>
+    <view class="quick-chip" hover-class="press-hover" hover-stay-time="70" data-price="10to15" bindtap="goQuickFilter">10–15元</view>
+    <view class="quick-chip" hover-class="press-hover" hover-stay-time="70" data-tag="value" bindtap="goQuickFilter">性价比高</view>
+    <view class="quick-chip" hover-class="press-hover" hover-stay-time="70" data-tag="breakfast" bindtap="goQuickFilter">早餐</view>
+    <view class="quick-chip" hover-class="press-hover" hover-stay-time="70" data-tag="night" bindtap="goQuickFilter">夜宵烧烤</view>
+    <view class="quick-chip" hover-class="press-hover" hover-stay-time="70" data-tag="drink" bindtap="goQuickFilter">饮品甜品</view>
+  </scroll-view>
 
   <!-- 问候语（列表上滑时自动收起，腾出空间显示更多店铺） -->
   <view class="greet {{compact ? 'compact' : ''}}">
@@ -125,6 +133,27 @@
       <block wx:if="{{rnd.step === 'pick'}}">
         <view class="modal-title">今天吃什么？🎲</view>
         <view class="muted">选一个地方，从它的菜单里随机挑一道</view>
+        <view class="rnd-filter-toggle" hover-class="press-hover-soft" hover-stay-time="70" bindtap="toggleRndFilters">{{rndFiltersOpen ? '收起筛选' : '按预算和口味筛选'}}</view>
+        <view wx:if="{{rndFiltersOpen}}" class="rnd-filters">
+          <view class="rnd-label">预算</view>
+          <view class="rnd-pills">
+            <view class="quick-chip {{rndPrefs.budgetCap === 0 ? 'on' : ''}}" data-cap="0" bindtap="setRndBudget">不限</view>
+            <view class="quick-chip {{rndPrefs.budgetCap === 1000 ? 'on' : ''}}" data-cap="1000" bindtap="setRndBudget">≤10元</view>
+            <view class="quick-chip {{rndPrefs.budgetCap === 1500 ? 'on' : ''}}" data-cap="1500" bindtap="setRndBudget">≤15元</view>
+            <view class="quick-chip {{rndPrefs.budgetCap === 2000 ? 'on' : ''}}" data-cap="2000" bindtap="setRndBudget">≤20元</view>
+            <view class="quick-chip {{rndPrefs.budgetCap === 2500 ? 'on' : ''}}" data-cap="2500" bindtap="setRndBudget">≤25元</view>
+          </view>
+          <view class="rnd-pills">
+            <view class="quick-chip {{rndPrefs.avoidSpicy ? 'on' : ''}}" data-key="avoidSpicy" bindtap="toggleRndFlag">不吃辣</view>
+            <view class="quick-chip {{rndPrefs.avoidSoupNoodle ? 'on' : ''}}" data-key="avoidSoupNoodle" bindtap="toggleRndFlag">不要汤粉面</view>
+            <view class="quick-chip {{rndPrefs.avoidBlacklist ? 'on' : ''}}" data-key="avoidBlacklist" bindtap="toggleRndFlag">避开踩雷</view>
+            <view class="quick-chip {{rndPrefs.excludeRecent ? 'on' : ''}}" data-key="excludeRecent" bindtap="toggleRndFlag">排除近3天吃过</view>
+          </view>
+        </view>
+        <view wx:if="{{rndEmpty}}" class="rnd-empty">
+          <view>按当前条件没有能抽到的菜</view>
+          <view class="quick-chip on" hover-class="press-hover" hover-stay-time="70" bindtap="relaxRnd">放宽条件</view>
+        </view>
         <view class="dice-halls">
           <view class="dice-hall all" hover-class="press-hover" hover-stay-time="70" data-id="0" bindtap="pickRandomHall">🎲 都可以</view>
           <view class="dice-hall" wx:for="{{halls}}" wx:key="id"
@@ -152,6 +181,7 @@
             <view class="gap"></view>
             <button class="btn btn-primary grow" hover-class="press-hover" hover-stay-time="70" bindtap="goRandomShop">去菜单 ›</button>
           </view>
+          <button class="btn btn-ghost share-btn" open-type="share" hover-class="press-hover" hover-stay-time="70">发给同学一起去</button>
         </view>
       </block>
     </view>

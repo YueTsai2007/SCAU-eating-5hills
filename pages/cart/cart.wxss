@@ -44,6 +44,17 @@ page {
   margin-top: 2rpx;
 }
 
+.share-mini {
+  margin: 0;
+  padding: 10rpx 20rpx;
+  border-radius: 999rpx;
+  background: #E8F3EC;
+  color: #176342;
+  font-size: 24rpx;
+  line-height: 1.4;
+}
+.share-mini::after { border: none; }
+
 /* 分组列表 */
 .list {
   flex: 1;

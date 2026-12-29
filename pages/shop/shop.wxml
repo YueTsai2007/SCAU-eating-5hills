@@ -14,6 +14,16 @@
     <view class="link" hover-class="press-hover-soft" hover-stay-time="70" bindtap="toggleForm">＋ 菜品</view>
   </view>
 
+  <view class="mark-bar">
+    <view class="mark-chip {{shopMark === 'fav' ? 'fav' : ''}}" hover-class="press-hover" hover-stay-time="70" data-mark="fav" bindtap="toggleShopMark">常吃收藏</view>
+    <view class="mark-chip {{shopMark === 'ban' ? 'ban' : ''}}" hover-class="press-hover" hover-stay-time="70" data-mark="ban" bindtap="toggleShopMark">踩雷避坑</view>
+    <view class="mark-chip" hover-class="press-hover" hover-stay-time="70" bindtap="editShopNote">备注</view>
+    <button class="mark-chip share-mini" open-type="share" hover-class="press-hover" hover-stay-time="70">分享</button>
+  </view>
+  <view wx:if="{{shopNote}}" class="private-note">我的备注：{{shopNote}}</view>
+  <view wx:if="{{shopMark === 'fav'}}" class="mark-banner fav">已加入常吃收藏</view>
+  <view wx:if="{{shopMark === 'ban'}}" class="mark-banner ban">已标为踩雷避坑</view>
+
   <!-- 店铺醒目备注（列表上滑时自动收起，腾出菜单空间） -->
   <view wx:if="{{notice}}" class="shop-notice {{noticeHidden ? 'hidden' : ''}}">
     <view class="notice-ico">📢</view>
@@ -64,7 +74,7 @@
     >
       <view class="cat-title" wx:if="{{category === '全部'}}">{{group.category}}</view>
       <view
-        class="dish-card {{item.flash ? 'flash' : ''}} {{addedDishId === item.id ? 'just-added' : ''}}"
+        class="dish-card {{item.flash ? 'flash' : ''}} {{addedDishId === item.id ? 'just-added' : ''}} {{item.mark === 'fav' ? 'is-fav' : ''}} {{item.mark === 'ban' ? 'is-ban' : ''}}"
         wx:for="{{group.dishes}}"
         wx:key="id"
         hover-class="press-hover"
@@ -91,6 +101,13 @@
               </view>
             </view>
           <view wx:if="{{item.inCart}}" class="dish-incart">已选 {{item.inCart}}</view>
+          <view wx:if="{{item.note}}" class="private-note">{{item.note}}</view>
+          <view class="dish-marks">
+            <text class="mark-mini {{item.mark === 'fav' ? 'fav' : ''}}" data-id="{{item.id}}" data-mark="fav" catchtap="toggleDishMark">收藏</text>
+            <text class="mark-mini {{item.mark === 'ban' ? 'ban' : ''}}" data-id="{{item.id}}" data-mark="ban" catchtap="toggleDishMark">踩雷</text>
+            <text class="mark-mini" data-id="{{item.id}}" catchtap="editDishNote">备注</text>
+            <button class="mark-mini share-mini" open-type="share" data-dish-id="{{item.id}}" catchtap="noop">分享</button>
+          </view>
         </view>
         <button class="add-btn {{addedDishId === item.id ? 'just-added' : ''}}" size="mini"
           hover-class="press-hover" hover-stay-time="70"
@@ -108,6 +125,19 @@
     <button wx:if="{{groups.length}}" class="btn btn-ghost add-more" hover-class="press-hover" hover-stay-time="70" bindtap="toggleForm">＋ 添加菜品</button>
     <view class="tail-space"></view>
   </scroll-view>
+
+  <view wx:if="{{noteTarget}}" class="mask" bindtap="closeNote">
+    <view class="modal" catchtap="noop">
+      <view class="modal-title">私密备注</view>
+      <view class="muted">最多 60 字，只保存在本机</view>
+      <textarea class="textarea" value="{{noteDraft}}" maxlength="60" bindinput="onNoteInput" placeholder="例如：微辣就很辣" />
+      <view class="row">
+        <button class="btn btn-ghost grow" bindtap="closeNote">取消</button>
+        <view class="gap"></view>
+        <button class="btn btn-primary grow" bindtap="saveNote">保存</button>
+      </view>
+    </view>
+  </view>
 
   <!-- 添加菜品弹窗 -->
   <view wx:if="{{showForm}}" class="mask {{formLeaving ? 'leaving' : ''}}" bindtap="closeForm">

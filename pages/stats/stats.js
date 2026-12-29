@@ -15,7 +15,9 @@ Page({
     dishes: [],
     days: [],
     empty: false,
-    hasAny: false
+    hasAny: false,
+    budget: null,
+    budgetDraft: ''
   },
 
   onShareAppMessage() {
@@ -48,12 +50,32 @@ Page({
     this._shownYear = this.data.year;
     this._shownMonth = this.data.month;
     this._ready = true;
-    const view = statsUtil.buildStatsView(store.loadEatLogs(), {
+    const logs = store.loadEatLogs();
+    const view = statsUtil.buildStatsView(logs, {
       range: this.data.range,
       year: this.data.year,
       month: this.data.month,
       now: new Date()
     });
+    const periodSpend = (() => {
+      let sum = 0;
+      const range = this.data.range;
+      const bounds = statsUtil.rangeBounds(range, this.data.year, this.data.month, new Date());
+      logs.forEach((l) => {
+        if (range === 'all' || ((!bounds.start || l.date >= bounds.start) && (!bounds.end || l.date <= bounds.end))) {
+          sum += l.priceCents || 0;
+        }
+      });
+      return sum;
+    })();
+    const budget = statsUtil.buildBudgetView(
+      this.data.range,
+      periodSpend,
+      store.getPrefs().budget,
+      new Date(),
+      this.data.year,
+      this.data.month
+    );
     this.setData({
       periodLabel: view.periodLabel,
       canNextMonth: view.canNextMonth,
@@ -64,7 +86,8 @@ Page({
       dishes: view.dishes,
       days: view.days,
       empty: view.empty,
-      hasAny: view.hasAny
+      hasAny: view.hasAny,
+      budget
     });
   },
 
@@ -119,6 +142,33 @@ Page({
 
   goCart() {
     wx.switchTab({ url: '/pages/cart/cart' });
+  },
+
+  onBudgetInput(e) {
+    this.setData({ budgetDraft: e.detail.value });
+  },
+
+  saveBudget() {
+    const yuan = parseFloat(this.data.budgetDraft);
+    if (!isFinite(yuan) || yuan < 0) {
+      wx.showToast({ title: '请输入有效预算', icon: 'none' });
+      return;
+    }
+    const prefs = store.getPrefs();
+    const cents = Math.round(yuan * 100);
+    if (this.data.range === 'week') prefs.budget.weekCents = cents;
+    else prefs.budget.monthCents = cents;
+    store.savePrefs(prefs);
+    this.refresh(true);
+  },
+
+  clearBudget() {
+    const prefs = store.getPrefs();
+    if (this.data.range === 'week') prefs.budget.weekCents = 0;
+    else prefs.budget.monthCents = 0;
+    store.savePrefs(prefs);
+    this.setData({ budgetDraft: '' });
+    this.refresh(true);
   }
 });
 

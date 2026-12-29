@@ -351,9 +351,54 @@ function buildStatsView(logs, opts) {
   };
 }
 
+function daysInMonthLocal(year, month) {
+  return new Date(year, month, 0).getDate();
+}
+
+function buildBudgetView(range, spendCents, budget, now, year, month) {
+  const today = now || new Date();
+  const b = budget || {};
+  const cap = range === 'week' ? (b.weekCents || 0) : (range === 'month' ? (b.monthCents || 0) : 0);
+  if (!cap || range === 'all') {
+    return { enabled: false, capCents: 0 };
+  }
+  const spent = spendCents || 0;
+  const remain = cap - spent;
+  let remainDays = 1;
+  if (range === 'week') {
+    const day = today.getDay();
+    remainDays = day === 0 ? 1 : (8 - day);
+  } else {
+    const y = year || today.getFullYear();
+    const m = month || (today.getMonth() + 1);
+    const dim = daysInMonthLocal(y, m);
+    const isCurrent = y === today.getFullYear() && m === today.getMonth() + 1;
+    remainDays = isCurrent ? Math.max(1, dim - today.getDate() + 1) : 1;
+  }
+  const daily = remainDays ? Math.round(remain / remainDays) : remain;
+  const pct = Math.min(100, Math.round((spent * 100) / cap));
+  let state = 'ok';
+  if (spent > cap) state = 'over';
+  else if (spent >= cap * 0.85) state = 'warn';
+  return {
+    enabled: true,
+    capCents: cap,
+    spentCents: spent,
+    remainCents: remain,
+    remainDays,
+    pct,
+    state,
+    capText: yuanGlance(cap),
+    spentText: yuanGlance(spent),
+    remainText: yuanGlance(remain),
+    dailyText: yuanGlance(daily)
+  };
+}
+
 module.exports = {
   buildStatsView,
   rangeBounds,
   yuanGlance,
+  buildBudgetView,
   HALL_COLORS
 };

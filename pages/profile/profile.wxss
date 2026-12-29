@@ -42,6 +42,21 @@
   font-size: 22rpx;
 }
 
+.mark-item {
+  padding: 16rpx 0;
+  border-bottom: 1rpx solid #EEF1EE;
+}
+
+.mark-name {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #176342;
+}
+
+.mark-name.ban {
+  color: #A8402F;
+}
+
 .gap {
   width: 20rpx;
 }

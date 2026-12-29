@@ -5,6 +5,9 @@ const format = require('../../utils/format');
 const likes = require('../../utils/likes');
 const shopImage = require('../../utils/shop-image');
 const motion = require('../../utils/motion');
+const filters = require('../../utils/filters');
+const prefsUtil = require('../../utils/prefs');
+const share = require('../../utils/share');
 const seed = require('../../data/seed.js');
 
 /* 疑似刷赞的店铺 id（仅排行榜展示标记，不影响计数与排序） */
@@ -68,10 +71,26 @@ Page({
     /* 问候区收起状态：列表上滑时收起、回到顶部展开 */
     compact: false,
     listTop: 0,
-    rnd: { show: false, leaving: false, step: 'pick', poolName: '', flashName: '', result: null }
+    rnd: { show: false, leaving: false, step: 'pick', poolName: '', flashName: '', result: null },
+    rndPrefs: prefsUtil.defaultPrefs().random,
+    rndFiltersOpen: false,
+    rndEmpty: false
   },
 
-  onShareAppMessage() {
+  onShareAppMessage(res) {
+    const r = this.data.rnd && this.data.rnd.result;
+    if (res && res.from === 'button' && r) {
+      return {
+        title: share.mealShareTitle({
+          hallName: r.hallName,
+          floor: r.floor,
+          shopName: r.shopName,
+          dishName: r.name,
+          priceText: r.priceText
+        }),
+        path: share.shopSharePath(r.shopId, r.dishId)
+      };
+    }
     return { title: '华农食堂 · 六大食堂菜单随手查', path: '/pages/halls/halls' };
   },
 
@@ -203,6 +222,12 @@ Page({
 
   goSearch() {
     wx.navigateTo({ url: '/pages/search/search' });
+  },
+
+  goQuickFilter(e) {
+    const price = e.currentTarget.dataset.price || '';
+    const tag = e.currentTarget.dataset.tag || '';
+    wx.navigateTo({ url: '/pages/search/search?price=' + price + '&tag=' + tag });
   },
 
   /* ----- 问候区随滚动收起/展开 ----- */
@@ -345,22 +370,47 @@ Page({
 
   /* ----- 今天吃什么（随机决定） ----- */
 
-  /* 能否作为随机正餐结果：排除加料、饮品、称重、串类等"非一顿饭"的菜品 */
-  isRandomMain(dish) {
-    if (!dish.price || dish.price < 300) return false; /* 3元以下多为加料/鸡蛋/米饭一两/串类 */
-    const cat = dish.category || '';
-    if (/加料|加菜|饮品|饮料|奶茶|果茶|称重|烧烤|烤串|单点|小食|糖水|包点/.test(cat)) return false;
-    const text = dish.name + ' ' + (dish.description || '');
-    if (/另加|元\/串|元\/两|元\/kg|元\/50|元\/根|元\/杯|元\/块/.test(text)) return false;
-    /* 精确匹配饮品名，避免误伤名称带"可乐"的汉堡套餐 */
-    if (/^(百事可乐|百事无糖|美年达|冰红茶|七喜|可乐)$/.test(dish.name)) return false;
-    return true;
-  },
-
   openRandom() {
     this.stopSpin();
     this._rndPool = [];
-    this.setData({ rnd: { show: true, leaving: false, step: 'pick', poolName: '', flashName: '', result: null } });
+    const prefs = store.getPrefs();
+    this.setData({
+      rnd: { show: true, leaving: false, step: 'pick', poolName: '', flashName: '', result: null },
+      rndPrefs: prefs.random,
+      rndFiltersOpen: false,
+      rndEmpty: false
+    });
+  },
+
+  toggleRndFilters() {
+    this.setData({ rndFiltersOpen: !this.data.rndFiltersOpen });
+  },
+
+  persistRnd(nextRandom) {
+    const prefs = store.getPrefs();
+    prefs.random = nextRandom;
+    store.savePrefs(prefs);
+    this.setData({ rndPrefs: store.getPrefs().random, rndEmpty: false });
+  },
+
+  setRndBudget(e) {
+    const cap = Number(e.currentTarget.dataset.cap) || 0;
+    const next = Object.assign({}, this.data.rndPrefs, { budgetCap: cap });
+    this.persistRnd(next);
+  },
+
+  toggleRndFlag(e) {
+    const key = e.currentTarget.dataset.key;
+    if (!key) return;
+    const next = Object.assign({}, this.data.rndPrefs);
+    next[key] = !next[key];
+    this.persistRnd(next);
+  },
+
+  relaxRnd() {
+    const prefs = prefsUtil.relaxRandom(store.getPrefs());
+    store.savePrefs(prefs);
+    this.setData({ rndPrefs: prefs.random, rndEmpty: false });
   },
 
   closeRandom() {
@@ -374,34 +424,20 @@ Page({
   pickRandomHall(e) {
     const hallId = Number(e.currentTarget.dataset.id) || 0;
     const idx = store.getIndex();
-    const shops = hallId ? store.shopsOfHall(hallId) : store.load().shops;
-    const pool = [];
-    shops.forEach((s) => {
-      const hall = idx.hallById[s.hallId];
-      const multi = hall && Array.isArray(hall.floors) && hall.floors.length >= 2;
-      const where = hall
-        ? (multi && s.floor ? hall.name + ' ' + s.floor + '楼' : hall.name)
-        : '';
-      store.dishesOfShop(s.id).forEach((dish) => {
-        if (this.isRandomMain(dish)) {
-          pool.push({
-            dishId: dish.id,
-            name: dish.name,
-            priceText: dish.price ? format.yuan(dish.price) : '',
-            shopId: s.id,
-            shopName: s.name,
-            where
-          });
-        }
-      });
-    });
+    const pool = filters.buildRandomPool(store.load(), store.getPrefs(), {
+      hallId,
+      logs: store.loadEatLogs(),
+      now: new Date()
+    }).map((item) => Object.assign({}, item, {
+      priceText: item.price ? format.yuan(item.price) : ''
+    }));
     if (!pool.length) {
-      wx.showToast({ title: '这里还没有能随机到的菜，换个食堂吧', icon: 'none' });
+      this.setData({ rndEmpty: true });
       return;
     }
     const poolName = hallId === 0 ? '全部食堂' : (idx.hallById[hallId] ? idx.hallById[hallId].name : '');
     this._rndPool = pool;
-    this.setData({ 'rnd.poolName': poolName });
+    this.setData({ 'rnd.poolName': poolName, rndEmpty: false });
     this.spin();
   },
 
