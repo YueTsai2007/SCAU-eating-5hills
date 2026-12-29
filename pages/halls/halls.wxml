@@ -5,8 +5,8 @@
     <text class="search-ph-txt">想吃啥？搜菜名，比如 猪脚饭</text>
   </view>
 
-  <!-- 问候语 -->
-  <view class="greet">
+  <!-- 问候语（列表上滑时自动收起，腾出空间显示更多店铺） -->
+  <view class="greet {{compact ? 'compact' : ''}}">
     <view class="greet-title">今天想吃点什么？</view>
     <view class="greet-row">
       <view class="greet-sub">按食堂浏览，找到你想吃的那一家</view>
@@ -32,15 +32,19 @@
       </view>
     </scroll-view>
 
-    <scroll-view class="main" scroll-y enhanced show-scrollbar="{{false}}">
+    <view class="main-col">
       <view class="main-head">
         <view class="grow">
           <view class="hall-name">{{hallName || '食堂'}}</view>
           <view class="muted">{{shops.length}} 家店铺</view>
         </view>
+        <view class="rank-btn" bindtap="openRank">
+          <text class="rank-ico">🏆</text>
+          <text class="rank-txt">排行榜</text>
+        </view>
       </view>
 
-      <!-- 楼层筛选（多层食堂才显示） -->
+      <!-- 楼层筛选（多层食堂才显示，固定在列表上方） -->
       <view wx:if="{{showFloorBar}}" class="floor-bar">
         <view class="floor-chip {{floorId === 0 ? 'on' : ''}}" data-floor="0" bindtap="selectFloor">全部</view>
         <view wx:for="{{floors}}" wx:key="*this"
@@ -49,6 +53,7 @@
         <view wx:if="{{floorNote}}" class="floor-note">{{floorNote}}</view>
       </view>
 
+      <scroll-view class="main-list" scroll-y enhanced show-scrollbar="{{false}}" bindscroll="onListScroll" bindtouchend="onListTouchEnd" bindscrolltoupper="onListTop" upper-threshold="120" scroll-top="{{listTop}}">
       <view
         class="shop-card"
         wx:for="{{shops}}"
@@ -63,7 +68,9 @@
         <view class="grow info">
           <view class="shop-name">{{item.name}} <text wx:if="{{showFloorBar}}" class="floor-badge">{{item.floor}}楼</text></view>
           <view class="shop-desc">{{item.description || '欢迎选购 · ' + item.dishCount + ' 款菜品'}}</view>
-          <view class="shop-meta">{{item.dishCount}} 款菜品 · 进入菜单 ›</view>
+          <view class="shop-meta">
+            <text wx:if="{{votes[item.id]}}" class="vote-info">👍 {{votes[item.id].up}} · 👎 {{votes[item.id].down}} · </text>{{item.dishCount}} 款菜品 · 进入菜单 ›
+          </view>
         </view>
         <view wx:if="{{item.custom}}" class="link muted-link del" data-id="{{item.id}}" catchtap="askDelete">删除</view>
       </view>
@@ -74,7 +81,35 @@
       </view>
 
       <view class="tail-space"></view>
-    </scroll-view>
+      </scroll-view>
+    </view>
+  </view>
+
+  <!-- 店铺排行榜弹窗 -->
+  <view wx:if="{{rank.show}}" class="mask" bindtap="closeRank">
+    <view class="modal" catchtap="noop">
+      <view class="dice-close" bindtap="closeRank">✕</view>
+      <view class="modal-title">🏆 店铺排行榜</view>
+      <view class="rank-tabs">
+        <view class="rank-tab {{rank.mode === 'up' ? 'on' : ''}}" data-mode="up" bindtap="setRankMode">👍 赞最多</view>
+        <view class="rank-tab {{rank.mode === 'down' ? 'on' : ''}}" data-mode="down" bindtap="setRankMode">👎 踩最多</view>
+      </view>
+      <view class="muted">{{rank.mode === 'up' ? '按收到的点赞总数排序' : '按收到的点踩总数排序'}}</view>
+      <scroll-view scroll-y class="rank-list" enhanced show-scrollbar="{{false}}">
+        <view class="rank-item" wx:for="{{rank.list}}" wx:key="shopId">
+          <view class="rank-no {{item.no <= 3 ? 'top' : ''}}">{{item.no}}</view>
+          <view class="grow">
+            <view class="rank-name">{{item.name}}<text wx:if="{{item.flagged}}" class="rank-flag">疑似刷赞</text></view>
+            <view class="rank-where">{{item.where}}</view>
+          </view>
+          <view class="rank-votes">👍 {{item.up}}<text class="rank-down"> · 👎 {{item.down}}</text></view>
+        </view>
+        <view wx:if="{{!rank.list.length}}" class="empty-card">
+          <view class="empty-emoji">🏆</view>
+          <view class="empty-title">还没有店铺收到赞，去店铺页点一个吧</view>
+        </view>
+      </scroll-view>
+    </view>
   </view>
 
   <!-- 今天吃什么弹窗 -->

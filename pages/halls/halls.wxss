@@ -38,13 +38,151 @@ page {
 /* 问候语 */
 .greet {
   padding: 20rpx 36rpx 8rpx;
+  max-height: 300rpx;
+  opacity: 1;
+  overflow: hidden;
+  transition: max-height 0.25s ease, opacity 0.2s ease, padding 0.25s ease;
+}
+
+/* 列表上滑时整块收起，腾出空间显示更多店铺 */
+.greet.compact {
+  max-height: 0;
+  opacity: 0;
+  padding-top: 0;
+  padding-bottom: 0;
 }
 
 .greet-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 8rpx;
+  margin-top: 10rpx;
+}
+
+/* 排行榜：放在食堂标题行右侧的空白处 */
+.rank-btn {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  margin-left: 16rpx;
+  padding: 12rpx 24rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(135deg, #C98A2D, #E0A94A);
+  box-shadow: 0 4rpx 12rpx rgba(201, 138, 45, 0.25);
+}
+
+.rank-ico {
+  font-size: 26rpx;
+  margin-right: 10rpx;
+}
+
+.rank-txt {
+  color: #ffffff;
+  font-size: 25rpx;
+  font-weight: 600;
+  letter-spacing: 1rpx;
+}
+
+/* 排行榜弹窗：赞/踩切换 */
+.rank-tabs {
+  display: flex;
+  gap: 14rpx;
+  margin: 20rpx 0 8rpx;
+}
+
+.rank-tab {
+  flex: 1;
+  text-align: center;
+  padding: 14rpx 0;
+  border-radius: 999rpx;
+  background: #E3E9E3;
+  color: #4A544E;
+  font-size: 25rpx;
+  font-weight: 600;
+}
+
+.rank-tab.on {
+  background: #176342;
+  color: #ffffff;
+}
+
+/* 店铺卡片上的赞踩数 */
+.vote-info {
+  color: #176342;
+  font-weight: 600;
+}
+
+/* 排行榜弹窗 */
+.rank-list {
+  max-height: 56vh;
+  margin-top: 20rpx;
+}
+
+.rank-item {
+  display: flex;
+  align-items: center;
+  padding: 18rpx 8rpx;
+  border-bottom: 1rpx solid #EEF1EE;
+}
+
+.rank-no {
+  flex-shrink: 0;
+  width: 56rpx;
+  height: 56rpx;
+  line-height: 56rpx;
+  text-align: center;
+  border-radius: 50%;
+  background: #F0F3EF;
+  color: #7C867E;
+  font-size: 26rpx;
+  font-weight: 700;
+  margin-right: 20rpx;
+}
+
+.rank-no.top {
+  background: linear-gradient(135deg, #C98A2D, #E0A94A);
+  color: #ffffff;
+}
+
+.rank-name {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #202720;
+  line-height: 1.35;
+  word-break: break-all;
+}
+
+.rank-flag {
+  display: inline-block;
+  margin-left: 10rpx;
+  padding: 2rpx 10rpx;
+  border-radius: 8rpx;
+  background: #FFF0EB;
+  border: 1rpx solid #E8A08A;
+  color: #C0502F;
+  font-size: 20rpx;
+  font-weight: 500;
+  line-height: 1.5;
+  vertical-align: middle;
+}
+
+.rank-where {
+  font-size: 22rpx;
+  color: #7C867E;
+  margin-top: 6rpx;
+}
+
+.rank-votes {
+  flex-shrink: 0;
+  margin-left: 16rpx;
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #176342;
+}
+
+.rank-down {
+  color: #A8B0A8;
+  font-weight: 400;
 }
 
 /* 随机决定入口 */
@@ -52,7 +190,6 @@ page {
   display: flex;
   align-items: center;
   flex-shrink: 0;
-  margin-left: 16rpx;
   padding: 14rpx 24rpx;
   border-radius: 999rpx;
   background: linear-gradient(135deg, #31845D, #45A878);
@@ -245,7 +382,8 @@ page {
   font-weight: 600;
 }
 
-.main {
+/* 右侧：标题行固定不滚 + 店铺列表滚动 */
+.main-col {
   position: absolute;
   left: 196rpx;
   top: 16rpx;
@@ -253,12 +391,20 @@ page {
   width: calc(100% - 196rpx);
   box-sizing: border-box;
   padding: 14rpx 30rpx 0 24rpx;
+  display: flex;
+  flex-direction: column;
 }
 
 .main-head {
   display: flex;
   align-items: center;
-  margin-bottom: 20rpx;
+  flex-shrink: 0;
+  margin-bottom: 16rpx;
+}
+
+.main-list {
+  flex: 1;
+  min-height: 0;
 }
 
 .main-head .grow {

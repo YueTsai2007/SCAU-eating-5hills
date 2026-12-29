@@ -14,8 +14,8 @@
     <view class="link" bindtap="toggleForm">＋ 菜品</view>
   </view>
 
-  <!-- 店铺醒目备注 -->
-  <view wx:if="{{notice}}" class="shop-notice">
+  <!-- 店铺醒目备注（列表上滑时自动收起，腾出菜单空间） -->
+  <view wx:if="{{notice}}" class="shop-notice {{noticeHidden ? 'hidden' : ''}}">
     <view class="notice-ico">📢</view>
     <view class="notice-txt">{{notice}}</view>
   </view>
@@ -52,7 +52,7 @@
   </view>
 
   <!-- 菜品列表 -->
-  <scroll-view class="dish-list" scroll-y enhanced show-scrollbar="{{false}}" scroll-top="{{scrollTop}}">
+  <scroll-view class="dish-list" scroll-y enhanced show-scrollbar="{{false}}" scroll-top="{{scrollTop}}" bindscroll="onDishScroll" bindtouchend="onDishTouchEnd" bindscrolltoupper="onDishListTop" upper-threshold="120">
     <view
       class="dish-row"
       wx:for="{{groups}}"

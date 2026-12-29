@@ -4,6 +4,7 @@ const imagesUtil = require('../../utils/images');
 const format = require('../../utils/format');
 const likes = require('../../utils/likes');
 const voteIcons = require('../../utils/vote-icons');
+const foodImage = require('../../utils/food-image');
 
 Page({
   data: {
@@ -17,6 +18,7 @@ Page({
     categories: ['全部'],
     groups: [],
     notice: '',
+    noticeHidden: false,
     shopLikes: null,
     scrollInto: '',
     scrollTop: 0,
@@ -105,7 +107,7 @@ Page({
           : (x.price ? format.yuan(x.price) : '时价'),
         sizes,
         imageId: x.imageId,
-        image: store.localImage('dishes', x.id),
+        image: store.localImage('dishes', x.id) || foodImage.get(x.category),
         inCart,
         likes: this._likesData['d:' + x.id] || null
       });
@@ -249,6 +251,33 @@ Page({
   },
 
   /* ----- 分类筛选 ----- */
+
+  /* 备注随滚动收起/展开：>100px 收起、<60px 展开（迟滞防抖动） */
+  onDishScroll(e) {
+    const top = e.detail.scrollTop || 0;
+    this._lastDishTop = top;
+    if (!this.data.noticeHidden && top > 100) {
+      this.setData({ noticeHidden: true });
+    } else if (this.data.noticeHidden && top < 60) {
+      this.setData({ noticeHidden: false });
+    }
+  },
+
+  /* 到顶必然触发（120px 余量内）：无条件展开，绝不卡住 */
+  onDishListTop() {
+    if (this.data.noticeHidden) this.setData({ noticeHidden: false });
+  },
+
+  /* 兜底：手指松开时若已接近顶部，直接展开 */
+  onDishTouchEnd() {
+    if (!this.data.noticeHidden) return;
+    const q = wx.createSelectorQuery();
+    q.select('.dish-list').fields({ scrollOffset: true });
+    q.exec((res) => {
+      const top = (res && res[0] && res[0].scrollTop) || 0;
+      if (top < 60) this.setData({ noticeHidden: false });
+    });
+  },
 
   goBack() { wx.navigateBack({ fail: () => wx.switchTab({ url: '/pages/halls/halls' }) }); },
 

@@ -1,6 +1,7 @@
 const store = require('../../utils/store');
 const sync = require('../../utils/sync');
 const imagesUtil = require('../../utils/images');
+const shopImage = require('../../utils/shop-image');
 
 Page({
   data: {
@@ -44,11 +45,11 @@ Page({
       description: s.description || '',
       imageId: s.imageId,
       dishCount: d.dishes.filter((x) => x.shopId === s.id).length,
-      image: store.localImage('shops', s.id)
+      image: store.localImage('shops', s.id) || shopImage.get(s.name, s.description)
     }));
     this.setData({ shops });
     shops.forEach((s, i) => {
-      if (!s.image && s.imageId) {
+      if (s.imageId && !store.localImage('shops', s.id)) {
         imagesUtil.resolve('shops', { id: s.id, imageId: s.imageId }).then((p) => {
           if (p) this.setData({ ['shops[' + i + '].image']: p });
         });

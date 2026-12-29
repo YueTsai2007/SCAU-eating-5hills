@@ -1,15 +1,17 @@
 /**
- * 云函数：likes —— 点赞/点踩（一票制，匿名设备 ID）。
+ * 云函数：likes —— 点赞/点踩（每日一票制，匿名设备 ID）。
  *
  * 集合（需在云开发控制台预先创建）：
- *  - votes       { voter, target, value(1/-1), updatedAt }
+ *  - votes       { voter, target, day, value(1/-1), updatedAt }
  *  - vote_counts { target, up, down }
  *
  * action:
  *  - summary  → 全量赞踩计数 { ok, summary: { 's:1': {up,down}, ... } }
  *  - vote     → 批量投票 { ok }，payload: { voter, votes: [{target, value}] }
  *
- * 一票制：每人每目标一票；改票/取消按旧值算增量，不重复计数。
+ * 每日一票制：每人每目标每天一票（day = UTC+8 日期）。
+ *   - 当天内改票/取消按旧值算增量，不重复计数；
+ *   - 跨天后旧票查不到（day 不同），再点即净增 1，赞踩总数持续累积。
  * 与 Cloudflare Worker 版逻辑对等，价值规则一致（target: s:店铺 / d:菜品 / a:作者）。
  */
 const cloud = require('wx-server-sdk');
@@ -26,6 +28,11 @@ const MAX_ITEMS = 50;
 const PAGE = 1000; // 云函数端单次查询上限
 
 function fail(error) { return { ok: false, error }; }
+
+/** 当前日期（UTC+8），格式 YYYY-MM-DD */
+function today() {
+  return new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+}
 
 async function summary() {
   const out = {};
@@ -56,9 +63,10 @@ async function vote(event) {
   }
 
   const now = Date.now();
+  const day = today();
   for (const [target, value] of map) {
-    /* 读旧票 */
-    const old = await db.collection(VOTES).where({ voter, target }).limit(1).get();
+    /* 读当天旧票（跨天则查不到，prev 视为 0） */
+    const old = await db.collection(VOTES).where({ voter, target, day }).limit(1).get();
     const prev = old.data.length ? old.data[0].value : 0;
     const dUp = (value === 1 ? 1 : 0) - (prev === 1 ? 1 : 0);
     const dDown = (value === -1 ? 1 : 0) - (prev === -1 ? 1 : 0);
@@ -71,7 +79,7 @@ async function vote(event) {
     } else if (old.data.length) {
       await db.collection(VOTES).doc(old.data[0]._id).update({ data: { value, updatedAt: now } });
     } else {
-      await db.collection(VOTES).add({ data: { voter, target, value, updatedAt: now } });
+      await db.collection(VOTES).add({ data: { voter, target, day, value, updatedAt: now } });
     }
 
     /* 聚合计数原子增量 */
