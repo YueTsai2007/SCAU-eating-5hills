@@ -21,7 +21,8 @@ Page({
     banItems: [],
     menuVersion: 0,
     menuSourceText: '内置',
-    checkingMenu: false
+    checkingMenu: false,
+    showTools: false
   },
 
   onShareAppMessage() {
@@ -51,6 +52,17 @@ Page({
 
   onHide() { likes.flushNow(); },
   onUnload() { likes.flushNow(); },
+
+  /* 导出菜单数据包只有维护者用得到：连点 5 次版本号才显示 */
+  tapVersion() {
+    if (this.data.showTools) return;
+    const now = Date.now();
+    this._versionTaps = now - (this._versionTapAt || 0) < 800 ? this._versionTaps + 1 : 1;
+    this._versionTapAt = now;
+    if (this._versionTaps < 5) return;
+    this.setData({ showTools: true });
+    wx.showToast({ title: '已显示维护工具', icon: 'none' });
+  },
 
   exportSeed() {
     const payload = store.exportSeed();
