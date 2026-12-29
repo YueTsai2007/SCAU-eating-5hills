@@ -50,7 +50,7 @@
       <view
         wx:for="{{categories}}"
         wx:key="*this"
-        class="chip {{(category === '全部' ? spyCategory : category) === item || category === item ? 'on' : ''}}"
+        class="chip {{(category === '全部' ? (spyCategory || '全部') : category) === item ? 'on' : ''}}"
         hover-class="press-hover"
         hover-stay-time="70"
         data-category="{{item}}"

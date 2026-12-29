@@ -87,15 +87,19 @@ Page({
   onShareAppMessage(res) {
     const r = this.data.rnd && this.data.rnd.result;
     if (res && res.from === 'button' && r) {
+      const shop = store.shopById(r.shopId);
+      const path = share.shopSharePath(r.shopId, r.dishId, shop);
       return {
-        title: share.mealShareTitle({
-          hallName: r.hallName,
-          floor: r.floor,
-          shopName: r.shopName,
-          dishName: r.name,
-          priceText: r.priceText
-        }),
-        path: share.shopSharePath(r.shopId, r.dishId)
+        title: path === share.HALLS_PATH
+          ? share.localShopShareTitle()
+          : share.mealShareTitle({
+            hallName: r.hallName,
+            floor: r.floor,
+            shopName: r.shopName,
+            dishName: r.name,
+            priceText: r.priceText
+          }),
+        path
       };
     }
     return { title: '华农食堂 · 六大食堂菜单随手查', path: '/pages/halls/halls' };
@@ -342,6 +346,11 @@ Page({
   confirmDelete() {
     const shop = this.data.pending;
     if (!shop) return;
+    const live = store.shopById(shop.id);
+    if (!live || !live.custom) {
+      this.setData({ pending: null, pendingLeaving: false });
+      return;
+    }
     sync.markLocalChange();
     store.deleteShop(shop.id);
     this.setData({ pending: null, pendingLeaving: false });

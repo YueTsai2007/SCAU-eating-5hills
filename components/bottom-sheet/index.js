@@ -14,12 +14,13 @@ Component({
   },
 
   data: {
-    innerScrollTop: 0
+    atTop: true,
+    snapSeq: 0
   },
 
   observers: {
     show(open) {
-      if (!open && this.data.innerScrollTop) this.setData({ innerScrollTop: 0 });
+      if (!open && !this.data.atTop) this.setData({ atTop: true });
     }
   },
 
@@ -32,11 +33,29 @@ Component({
 
     onInnerScroll(e) {
       const top = (e.detail && e.detail.scrollTop) || 0;
-      if (top !== this.data.innerScrollTop) this.setData({ innerScrollTop: top });
+      const atTop = top <= 2;
+      if (atTop !== this.data.atTop) this.setData({ atTop });
     },
 
     onWxsDismiss() {
       this.triggerEvent('close');
+    },
+
+    onWxsSnapBack() {
+      if (this._snapTimer) clearTimeout(this._snapTimer);
+      this._snapTimer = setTimeout(() => {
+        this._snapTimer = null;
+        this.setData({ snapSeq: (this.data.snapSeq || 0) + 1 });
+      }, 200);
+    }
+  },
+
+  lifetimes: {
+    detached() {
+      if (this._snapTimer) {
+        clearTimeout(this._snapTimer);
+        this._snapTimer = null;
+      }
     }
   }
 });

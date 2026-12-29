@@ -87,35 +87,44 @@ function buildRandomPool(d, prefs, opts) {
   const recent = p.random.excludeRecent ? recentDishIds(options.logs, options.now, 3) : {};
   const idxHall = {};
   (d.halls || []).forEach((h) => { idxHall[h.id] = h; });
-  const pool = [];
+  const shopById = {};
+  const shopMeta = {};
   (d.shops || []).forEach((shop) => {
+    shopById[shop.id] = shop;
     if (CLOSED_RE.test(shop.name)) return;
     if (hallFilter.length && hallFilter.indexOf(shop.hallId) < 0) return;
     if (p.random.avoidBlacklist && prefsUtil.markOf(p, 'shops', shop.id) === 'ban') return;
     const hall = idxHall[shop.hallId];
     const multi = hall && Array.isArray(hall.floors) && hall.floors.length >= 2;
-    const where = hall ? (multi && shop.floor ? hall.name + ' ' + shop.floor + '楼' : hall.name) : '';
-    (d.dishes || []).forEach((dish) => {
-      if (dish.shopId !== shop.id || !isRandomMain(dish)) return;
-      if (p.random.avoidBlacklist && prefsUtil.markOf(p, 'dishes', dish.id) === 'ban') return;
-      const price = dishPrice(dish);
-      if (p.random.budgetCap && price > p.random.budgetCap) return;
-      const text = textOf(dish, shop);
-      if (p.random.avoidSpicy && SPICY_RE.test(text)) return;
-      if (p.random.avoidSoupNoodle && SOUP_RE.test(text)) return;
-      if (recent[dish.id]) return;
-      pool.push({
-        dishId: dish.id,
-        name: dish.name,
-        price,
-        priceText: '',
-        shopId: shop.id,
-        shopName: shop.name,
-        hallId: shop.hallId,
-        hallName: hall ? hall.name : '',
-        floor: shop.floor || 1,
-        where
-      });
+    shopMeta[shop.id] = {
+      shop,
+      hall,
+      where: hall ? (multi && shop.floor ? hall.name + ' ' + shop.floor + '楼' : hall.name) : ''
+    };
+  });
+  const pool = [];
+  (d.dishes || []).forEach((dish) => {
+    const shop = shopById[dish.shopId];
+    const meta = shop ? shopMeta[shop.id] : null;
+    if (!meta || !isRandomMain(dish)) return;
+    if (p.random.avoidBlacklist && prefsUtil.markOf(p, 'dishes', dish.id) === 'ban') return;
+    const price = dishPrice(dish);
+    if (p.random.budgetCap && price > p.random.budgetCap) return;
+    const text = textOf(dish, shop);
+    if (p.random.avoidSpicy && SPICY_RE.test(text)) return;
+    if (p.random.avoidSoupNoodle && SOUP_RE.test(text)) return;
+    if (recent[dish.id]) return;
+    pool.push({
+      dishId: dish.id,
+      name: dish.name,
+      price,
+      priceText: '',
+      shopId: shop.id,
+      shopName: shop.name,
+      hallId: shop.hallId,
+      hallName: meta.hall ? meta.hall.name : '',
+      floor: shop.floor || 1,
+      where: meta.where
     });
   });
   return pool;

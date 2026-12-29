@@ -6,11 +6,30 @@ var lastX = 0
 var baseX = 0
 var axis = ''
 var locked = false
+var openRow = null
 
 function clampX(x) {
   if (x > 0) return 0
   if (x < OPEN_X) return OPEN_X
   return x
+}
+
+function closeOpenRow(except) {
+  if (!openRow || openRow === except) return
+  openRow.getState().open = false
+  openRow.setStyle({ transform: 'translateX(0px)', transition: EASE })
+  openRow = null
+}
+
+function settle(instance, open) {
+  instance.getState().open = open
+  instance.setStyle({ transform: 'translateX(' + (open ? OPEN_X : 0) + 'px)', transition: EASE })
+  if (open) {
+    closeOpenRow(instance)
+    openRow = instance
+  } else if (openRow === instance) {
+    openRow = null
+  }
 }
 
 function touchstart(e, ins) {
@@ -54,9 +73,14 @@ function touchend(e, ins) {
   var x = clampX(baseX + lastX - startX)
   /* 从哪一侧出发，就只需滑过三分之一 */
   var open = baseX ? x < OPEN_X + 56 : x < -56
-  e.instance.getState().open = open
-  e.instance.setStyle({ transform: 'translateX(' + (open ? OPEN_X : 0) + 'px)', transition: EASE })
+  settle(e.instance, open)
   axis = ''
+}
+
+function touchcancel(e, ins) {
+  if (axis === 'x') settle(e.instance, !!baseX)
+  axis = ''
+  locked = false
 }
 
 /* 页面递增 swipeSeq 时收回所有滑开的行 */
@@ -64,11 +88,13 @@ function closeRow(seq, oldSeq, ins, instance) {
   if (!instance.getState().open) return
   instance.getState().open = false
   instance.setStyle({ transform: 'translateX(0px)', transition: EASE })
+  if (openRow === instance) openRow = null
 }
 
 module.exports = {
   touchstart: touchstart,
   touchmove: touchmove,
   touchend: touchend,
+  touchcancel: touchcancel,
   closeRow: closeRow
 }

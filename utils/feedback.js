@@ -15,7 +15,8 @@ let _cloudInited = false;
 function validateFeedback(payload) {
   const p = payload || {};
   if (TYPES.indexOf(p.type) < 0) return { ok: false, error: '请选择上报类型' };
-  if (!p.shopId || !p.shopName) return { ok: false, error: '缺少店铺信息' };
+  const shopId = Number(p.shopId);
+  if (!Number.isInteger(shopId) || shopId <= 0 || !p.shopName) return { ok: false, error: '缺少店铺信息' };
   const detail = String(p.detail || '').trim();
   if (!detail) return { ok: false, error: '请填写说明' };
   if (detail.length > DETAIL_MAX) return { ok: false, error: '说明不能超过 200 字' };
@@ -26,8 +27,9 @@ function validateFeedback(payload) {
     return { ok: false, error: '请选择或填写菜品' };
   }
   let suggestedPrice = null;
-  if (p.suggestedPrice !== undefined && p.suggestedPrice !== null && p.suggestedPrice !== '') {
-    const n = Number(p.suggestedPrice);
+  const priceRaw = p.suggestedPrice;
+  if (priceRaw !== undefined && priceRaw !== null && String(priceRaw).trim() !== '') {
+    const n = Number(String(priceRaw).trim());
     if (!isFinite(n) || n < 0 || n > PRICE_MAX || Math.floor(n) !== n) {
       return { ok: false, error: '价格需为 0 到 1000 元之间的整数分' };
     }
@@ -41,7 +43,7 @@ function validateFeedback(payload) {
     value: {
       type: p.type,
       hallId: Number(p.hallId) || 0,
-      shopId: Number(p.shopId) || 0,
+      shopId,
       shopName: String(p.shopName).slice(0, NAME_MAX),
       dishId: p.dishId ? Number(p.dishId) : 0,
       dishName,
