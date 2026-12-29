@@ -31,8 +31,7 @@
         <view class="budget-daily">日均可用 {{budget.dailyText}} · 还剩 {{budget.remainDays}} 天</view>
       </view>
       <view class="budget-edit">
-        <input class="budget-input" type="digit" value="{{budgetDraft}}" placeholder="输入预算金额，如 600" bindinput="onBudgetInput" />
-        <view class="budget-btn" hover-class="press-hover" hover-stay-time="70" bindtap="saveBudget">保存</view>
+        <view class="budget-btn" hover-class="press-hover" hover-stay-time="70" bindtap="openBudget">{{budget.enabled ? '调整预算' : '设置预算'}}</view>
         <view wx:if="{{budget.enabled}}" class="budget-btn ghost" hover-class="press-hover" hover-stay-time="70" bindtap="clearBudget">清除</view>
       </view>
     </view>
@@ -41,19 +40,19 @@
       <view class="kpi-grid">
         <view class="kpi-card">
           <view class="kpi-label">总花费</view>
-          <view class="kpi-num">{{kpis.spendText}}</view>
+          <view class="kpi-num">{{kpiSpendText}}</view>
         </view>
         <view class="kpi-card">
           <view class="kpi-label">用餐次数</view>
-          <view class="kpi-num">{{kpis.times}}</view>
+          <view class="kpi-num">{{kpiTimes}}</view>
         </view>
         <view class="kpi-card">
           <view class="kpi-label">餐均花费</view>
-          <view class="kpi-num">{{kpis.avgMealText}}</view>
+          <view class="kpi-num">{{kpiAvgText}}</view>
         </view>
         <view class="kpi-card">
           <view class="kpi-label">日均花费</view>
-          <view class="kpi-num">{{kpis.dailyAvgText}}</view>
+          <view class="kpi-num">{{kpiDailyText}}</view>
         </view>
       </view>
 
@@ -80,7 +79,7 @@
             <view class="bar-col" wx:for="{{trend}}" wx:key="key">
               <view class="bar-val">{{item.valueText}}</view>
               <view class="bar-track">
-                <view class="bar-fill {{item.peak ? 'peak' : ''}}" style="height: {{item.pct}}%;"></view>
+                <view class="bar-fill {{item.peak ? 'peak' : ''}} {{chartPlay ? 'play' : ''}}" style="transform: scaleY({{item.pct / 100}}); animation-delay: {{index * 24}}ms;"></view>
               </view>
               <view class="bar-label">{{item.label}}</view>
             </view>
@@ -99,7 +98,7 @@
             <view class="dist-meta">{{item.spendText}} · {{item.count}} 次 · {{item.pct}}%</view>
           </view>
           <view class="dist-track">
-            <view class="dist-fill" style="width: {{item.pct}}%; background: {{item.color}};"></view>
+            <view class="dist-fill {{chartPlay ? 'play' : ''}}" style="transform: scaleX({{item.pct / 100}}); background: {{item.color}}; animation-delay: {{index * 24}}ms;"></view>
           </view>
         </view>
       </view>
@@ -175,8 +174,20 @@
       <view class="empty-title">{{hasAny ? '这段时间还没有记录' : '还没有饮食记录'}}</view>
       <view class="empty-sub">{{hasAny ? '换个时间范围看看，或继续在清单里打勾。' : '在「清单」里把吃过的菜打勾 ✓，花费、食堂分布和常吃菜都会自动汇总到这里。'}}</view>
       <button class="btn btn-primary empty-btn" hover-class="press-hover" hover-stay-time="70" bindtap="goCart">去清单打勾</button>
+      <button class="btn btn-ghost empty-btn" hover-class="press-hover" hover-stay-time="70" bindtap="goHalls">去挑今天吃什么</button>
     </view>
 
     <view class="tail-space"></view>
   </scroll-view>
+
+  <bottom-sheet show="{{showBudget}}" leaving="{{false}}" bind:close="closeBudget">
+    <view class="modal-title">{{range === 'week' ? '本周餐费预算' : '本月餐费预算'}}</view>
+    <view class="muted">预算只保存在本机，用来提醒这周/这月还能花多少。</view>
+    <input class="budget-input" type="digit" value="{{budgetDraft}}" placeholder="输入预算金额，如 600" bindinput="onBudgetInput" />
+    <view class="row" style="margin-top: 24rpx;">
+      <button class="btn btn-ghost grow" bindtap="closeBudget">取消</button>
+      <view class="gap"></view>
+      <button class="btn btn-primary grow" bindtap="saveBudget">保存</button>
+    </view>
+  </bottom-sheet>
 </view>

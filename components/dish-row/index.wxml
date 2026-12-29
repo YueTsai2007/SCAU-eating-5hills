@@ -1,0 +1,45 @@
+<view
+  class="dish-card {{flash ? 'flash' : ''}} {{added ? 'just-added' : ''}} {{mark === 'fav' ? 'is-fav' : ''}} {{mark === 'ban' ? 'is-ban' : ''}}"
+  hover-class="press-hover"
+  hover-stay-time="70"
+  id="dish{{id}}"
+  bindtap="onOpen"
+>
+  <image wx:if="{{image}}" class="menu-img dish-img" src="{{image}}" mode="aspectFill" lazy-load />
+  <view wx:else class="menu-img dish-img dish-ph">
+    <text class="dish-ph-txt">{{category || '菜'}}</text>
+  </view>
+  <view class="grow dish-info">
+    <view class="dish-name">{{name}}</view>
+    <view class="dish-desc">{{description || category}}</view>
+    <view class="dish-price">
+      <text wx:if="{{price.yen}}" class="price-yen">{{price.yen}}</text>
+      <text class="price-int">{{price.int}}</text>
+      <text wx:if="{{price.dec}}" class="price-dec">{{price.dec}}</text>
+      <text wx:if="{{price.suffix}}" class="price-suffix">{{price.suffix}}</text>
+    </view>
+    <view class="vote-bar sm">
+      <view class="vote-seg hit {{likes.my === 1 ? 'up' : ''}}" hover-class="press-hover" hover-stay-time="70" data-v="1" catchtap="onVote">
+        <image class="vote-ico" src="{{likes.my === 1 ? voteIcons.upOn : voteIcons.up}}" mode="aspectFit"/>
+        <text>{{likes.up || 0}}</text>
+      </view>
+      <view class="vote-sep"></view>
+      <view class="vote-seg hit {{likes.my === -1 ? 'down' : ''}}" hover-class="press-hover" hover-stay-time="70" data-v="-1" catchtap="onVote">
+        <image class="vote-ico" src="{{likes.my === -1 ? voteIcons.downOn : voteIcons.down}}" mode="aspectFit"/>
+        <text>{{likes.down || 0}}</text>
+      </view>
+    </view>
+    <view wx:if="{{inCart}}" class="dish-incart">已选 {{inCart}}</view>
+    <view wx:if="{{note}}" class="private-note dish-note">{{note}}</view>
+    <view class="dish-marks">
+      <text class="mark-mini hit {{mark === 'fav' ? 'fav' : ''}}" data-mark="fav" catchtap="onMark">收藏</text>
+      <text class="mark-mini hit {{mark === 'ban' ? 'ban' : ''}}" data-mark="ban" catchtap="onMark">踩雷</text>
+      <text class="mark-mini hit" catchtap="onNote">备注</text>
+      <button class="mark-mini share-mini hit" open-type="share" data-dish-id="{{id}}" catchtap="noop">分享</button>
+    </view>
+  </view>
+  <button class="add-btn {{added ? 'just-added' : ''}}" size="mini"
+    hover-class="press-hover" hover-stay-time="70"
+    catchtap="onAdd">＋</button>
+  <view wx:if="{{flash}}" class="flash-mask"></view>
+</view>

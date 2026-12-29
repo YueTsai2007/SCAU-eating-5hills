@@ -884,7 +884,11 @@ function testMiniProgramSources() {
     'pages/search/search.js', 'pages/shop/shop.js', 'pages/halls/halls.js',
     'pages/cart/cart.js', 'pages/profile/profile.js', 'app.js'
   ];
-  files.forEach((f) => {
+  files.concat([
+    'utils/tween.js', 'utils/windowing.js', 'utils/highlight.js', 'utils/recent.js',
+    'components/dish-row/index.js', 'components/shop-card/index.js', 'components/bottom-sheet/index.js',
+    'custom-tab-bar/index.js'
+  ]).forEach((f) => {
     const src = fs.readFileSync(path.join(root, f), 'utf8');
     assert(!/\brequire\(['"]fs['"]\)/.test(src), f + ' has no Node fs');
     assert(!/\bprocess\./.test(src), f + ' has no process API');
@@ -897,9 +901,15 @@ function testMiniProgramSources() {
   assert(/goBack/.test(searchWxml), 'search page has back button');
   const appJson = JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8'));
   assertEqual(appJson.lazyCodeLoading, 'requiredComponents', 'app.json enables lazyCodeLoading');
-  ['pages/halls/halls.wxml', 'pages/shop/shop.wxml', 'pages/shops/shops.wxml'].forEach((f) => {
+  ['components/shop-card/index.wxml', 'components/dish-row/index.wxml', 'pages/shop/shop.wxml'].forEach((f) => {
     const wxml = fs.readFileSync(path.join(root, f), 'utf8');
     assert(/lazy-load/.test(wxml), f + ' lazy-loads list images');
+    const fors = wxml.match(/wx:for="/g) || [];
+    const keys = wxml.match(/wx:key="/g) || [];
+    assert(keys.length >= fors.length, f + ' keeps wx:key on wx:for lists');
+  });
+  ['pages/halls/halls.wxml', 'pages/shops/shops.wxml', 'pages/search/search.wxml'].forEach((f) => {
+    const wxml = fs.readFileSync(path.join(root, f), 'utf8');
     const fors = wxml.match(/wx:for="/g) || [];
     const keys = wxml.match(/wx:key="/g) || [];
     assert(keys.length >= fors.length, f + ' keeps wx:key on wx:for lists');
@@ -918,15 +928,17 @@ function testMiniProgramSources() {
   const hallsWxml = fs.readFileSync(path.join(root, 'pages/halls/halls.wxml'), 'utf8');
   const shopWxml = fs.readFileSync(path.join(root, 'pages/shop/shop.wxml'), 'utf8');
   const tabWxml = fs.readFileSync(path.join(root, 'custom-tab-bar/index.wxml'), 'utf8');
-  assert(/hover-class="press-hover"/.test(hallsWxml), 'halls cards use unified press hover');
-  assert(/hover-class="press-hover"/.test(shopWxml), 'shop actions use unified press hover');
+  const shopCardWxml = fs.readFileSync(path.join(root, 'components/shop-card/index.wxml'), 'utf8');
+  const dishRowWxml = fs.readFileSync(path.join(root, 'components/dish-row/index.wxml'), 'utf8');
+  assert(/hover-class="press-hover"/.test(hallsWxml) || /hover-class="press-hover"/.test(shopCardWxml), 'halls cards use unified press hover');
+  assert(/hover-class="press-hover"/.test(shopWxml) || /hover-class="press-hover"/.test(dishRowWxml), 'shop actions use unified press hover');
   assert(/hover-class="press-hover"/.test(tabWxml), 'tab bar uses unified press hover');
   const motionSrc = fs.readFileSync(path.join(root, 'utils/motion.js'), 'utf8');
   assert(/wx\.vibrateShort\(\{\s*type:\s*'light'\s*\}\)/.test(motionSrc), 'haptic helper uses light vibrateShort');
   const shopJs = fs.readFileSync(path.join(root, 'pages/shop/shop.js'), 'utf8');
   const cartJs = fs.readFileSync(path.join(root, 'pages/cart/cart.js'), 'utf8');
   const hallsJs = fs.readFileSync(path.join(root, 'pages/halls/halls.js'), 'utf8');
-  assert(/hapticLight/.test(shopJs) && /hapticLight/.test(cartJs) && /hapticLight/.test(hallsJs), 'key actions trigger light haptic');
+  assert(/hapticLight/.test(shopJs) && /hapticLight/.test(cartJs) && (/hapticLight/.test(hallsJs) || /hapticMedium/.test(hallsJs)), 'key actions trigger light haptic');
   assert(/searching/.test(searchSrc) && /loadingMore/.test(searchSrc), 'search exposes loading and load-more states');
   const statsWxml = fs.readFileSync(path.join(root, 'pages/stats/stats.wxml'), 'utf8');
   assert(/本周/.test(statsWxml) && /本月/.test(statsWxml) && /全部/.test(statsWxml), 'stats page has week/month/all switcher');
@@ -959,7 +971,10 @@ function testMiniProgramSources() {
     ['pages/stats/stats.wxml', 'pages/stats/stats.js'],
     ['pages/profile/profile.wxml', 'pages/profile/profile.js'],
     ['pages/shops/shops.wxml', 'pages/shops/shops.js'],
-    ['custom-tab-bar/index.wxml', 'custom-tab-bar/index.js']
+    ['custom-tab-bar/index.wxml', 'custom-tab-bar/index.js'],
+    ['components/dish-row/index.wxml', 'components/dish-row/index.js'],
+    ['components/shop-card/index.wxml', 'components/shop-card/index.js'],
+    ['components/bottom-sheet/index.wxml', 'components/bottom-sheet/index.js']
   ];
   pages.forEach(([wxmlPath, jsPath]) => {
     const wxml = fs.readFileSync(path.join(root, wxmlPath), 'utf8');
@@ -979,7 +994,9 @@ function testMiniProgramSources() {
   const wxssFiles = [
     'app.wxss', 'pages/halls/halls.wxss', 'pages/shop/shop.wxss', 'pages/search/search.wxss',
     'pages/cart/cart.wxss', 'pages/stats/stats.wxss', 'pages/profile/profile.wxss',
-    'pages/shops/shops.wxss', 'custom-tab-bar/index.wxss'
+    'pages/shops/shops.wxss', 'custom-tab-bar/index.wxss',
+    'components/dish-row/index.wxss', 'components/shop-card/index.wxss',
+    'components/bottom-sheet/index.wxss'
   ];
   wxssFiles.forEach((f) => {
     const css = fs.readFileSync(path.join(root, f), 'utf8');
@@ -999,6 +1016,151 @@ function testMiniProgramSources() {
   assert(!/一人一票/.test(readme), 'README no longer says one vote forever');
 }
 
+function parseJsonFile(rel) {
+  const raw = fs.readFileSync(path.join(root, rel), 'utf8');
+  return JSON.parse(raw);
+}
+
+function testPhaseComponents() {
+  ['dish-row', 'shop-card', 'bottom-sheet'].forEach((name) => {
+    const base = 'components/' + name + '/index';
+    ['js', 'json', 'wxml', 'wxss'].forEach((ext) => {
+      assert(fs.existsSync(path.join(root, base + '.' + ext)), name + ' has ' + ext);
+    });
+    const json = parseJsonFile(base + '.json');
+    assert(json.component === true, name + ' json marks component');
+    const js = fs.readFileSync(path.join(root, base + '.js'), 'utf8');
+    if (name === 'dish-row') {
+      assert(/pureDataPattern:\s*\/\^_\//.test(js), 'dish-row uses pureDataPattern /^_/');
+    }
+    const wxml = fs.readFileSync(path.join(root, base + '.wxml'), 'utf8');
+    const handlerRe = /\b(?:bind|catch)(?::)?[a-zA-Z]+="([A-Za-z_][A-Za-z0-9_]*)"/g;
+    let match;
+    while ((match = handlerRe.exec(wxml))) {
+      const declared = new RegExp(match[1] + '\\s*\\(|' + match[1] + '\\s*:');
+      assert(declared.test(js), name + ' handler ' + match[1] + ' exists');
+    }
+  });
+
+  const sheetWxml = fs.readFileSync(path.join(root, 'components/bottom-sheet/index.wxml'), 'utf8');
+  const sheetWxs = fs.readFileSync(path.join(root, 'components/bottom-sheet/sheet.wxs'), 'utf8');
+  assert(/<wxs\s+module="sheet"\s+src="\.\/sheet\.wxs"/.test(sheetWxml), 'bottom-sheet references sheet.wxs');
+  assert(/sheet\.touchstart/.test(sheetWxml) && /sheet\.touchmove/.test(sheetWxml) && /sheet\.touchend/.test(sheetWxml), 'bottom-sheet binds WXS touch handlers');
+  assert(/function touchstart/.test(sheetWxs) && /function touchmove/.test(sheetWxs) && /function touchend/.test(sheetWxs), 'sheet.wxs exports touch handlers');
+  assert(/module\.exports/.test(sheetWxs), 'sheet.wxs has module.exports');
+  assert(/64rpx/.test(fs.readFileSync(path.join(root, 'components/bottom-sheet/index.wxss'), 'utf8')), 'bottom-sheet grabber is 64rpx wide');
+  assert(/env\(safe-area-inset-bottom\)/.test(fs.readFileSync(path.join(root, 'components/bottom-sheet/index.wxss'), 'utf8')), 'bottom-sheet pads safe area');
+
+  const swipeWxs = fs.readFileSync(path.join(root, 'pages/cart/swipe.wxs'), 'utf8');
+  const cartWxml = fs.readFileSync(path.join(root, 'pages/cart/cart.wxml'), 'utf8');
+  assert(/<wxs\s+module="swipe"\s+src="\.\/swipe\.wxs"/.test(cartWxml), 'cart references swipe.wxs');
+  assert(/swipe\.touchstart/.test(cartWxml) && /swipe\.touchend/.test(cartWxml), 'cart binds WXS swipe handlers');
+  assert(/function touchstart/.test(swipeWxs) && /axis/.test(swipeWxs), 'swipe.wxs locks axis');
+  assert(/打卡已吃/.test(cartWxml) && /删除/.test(cartWxml), 'cart swipe reveals eat and delete actions');
+
+  const shopWxml = fs.readFileSync(path.join(root, 'pages/shop/shop.wxml'), 'utf8');
+  const shopWxss = fs.readFileSync(path.join(root, 'pages/shop/shop.wxss'), 'utf8');
+  assert(/position:\s*sticky/.test(shopWxss), 'shop category bar is sticky');
+  assert(/dish-row/.test(shopWxml), 'shop page uses dish-row component');
+  assert(/bottom-sheet/.test(shopWxml), 'shop page uses bottom-sheet');
+
+  const appJson = parseJsonFile('app.json');
+  assert(!appJson.renderer && !/"renderer"\s*:\s*"skyline"/.test(fs.readFileSync(path.join(root, 'app.json'), 'utf8')), 'Skyline renderer stays disabled');
+  const appWxss = fs.readFileSync(path.join(root, 'app.wxss'), 'utf8');
+  assert(/--bg-page/.test(appWxss) && /--accent/.test(appWxss) && /--glass-bg/.test(appWxss), 'app.wxss defines design tokens');
+  assert(/backdrop-filter:\s*blur\(18px\)/.test(appWxss) || /backdrop-filter:\s*blur\(18px\)/.test(fs.readFileSync(path.join(root, 'custom-tab-bar/index.wxss'), 'utf8') + fs.readFileSync(path.join(root, 'components/bottom-sheet/index.wxss'), 'utf8')), 'floating chrome has liquid glass blur');
+  const dishWxss = fs.readFileSync(path.join(root, 'components/dish-row/index.wxss'), 'utf8');
+  const cardWxss = fs.readFileSync(path.join(root, 'components/shop-card/index.wxss'), 'utf8');
+  assert(!/backdrop-filter/.test(dishWxss) && !/backdrop-filter/.test(cardWxss), 'list cards do not use backdrop-filter');
+}
+
+function testTweenHelper() {
+  const tween = require('../utils/tween');
+  const seen = [];
+  tween.tweenNumber(0, 10, 0, (v) => seen.push(v), { reducedMotion: false });
+  assertEqual(seen[seen.length - 1], 10, '0-duration tween jumps to final value');
+
+  const neg = [];
+  tween.tweenNumber(-4, 0, 0, (v) => neg.push(v));
+  assertEqual(neg[0], 0, 'negative to zero lands on zero');
+
+  const skipped = [];
+  tween.tweenNumber(3, 9, 200, (v) => skipped.push(v), { reducedMotion: true });
+  assertEqual(skipped.length, 1, 'reduced-motion skip emits a single update');
+  assertEqual(skipped[0], 9, 'reduced-motion skip lands on final value');
+
+  let finalVal = null;
+  const cancel = tween.tweenNumber(1.5, 8.25, 200, (v, p) => {
+    if (p >= 1) finalVal = v;
+  }, {
+    reducedMotion: false,
+    now: (() => { let t = 0; return () => { t += 200; return t; }; })(),
+    schedule: (fn) => { fn(); return 1; },
+    cancel: () => {}
+  });
+  cancel();
+  assertEqual(finalVal, 8.25, 'tween final value is exact');
+}
+
+function testLazySearchAndWindow(seed) {
+  resetStorage();
+  const store = reload('../utils/store');
+  store.resetCache();
+  store.init();
+  store.load();
+  assert(!store.searchIndexReady(), 'cold start does not build lowercase search rows');
+  const light = store.getIndex();
+  assert(light.shopById && light.dishById && !light.searchRows, 'startup index stays lightweight');
+  const warmed = store.ensureSearchIndex();
+  assert(warmed.searchRows && warmed.searchRows.length === store.load().dishes.length, 'ensureSearchIndex builds one row per dish');
+  assert(store.searchIndexReady(), 'search index marked ready after first build');
+
+  const { searchDishes } = require('../utils/search');
+  const formatYuan = (cents) => '¥' + (cents / 100).toFixed(2);
+  const eager = searchDishes(seed, '肉', formatYuan);
+  store.resetCache();
+  store.load();
+  const lazy = searchDishes(store.load(), '肉', formatYuan);
+  assertEqual(lazy.results.length, eager.results.length, 'lazy search index keeps the same 肉 match count');
+  assertEqual(lazy.searchHalls.length, eager.searchHalls.length, 'lazy search index keeps hall grouping');
+
+  const windowing = require('../utils/windowing');
+  assert(!windowing.shouldWindow(120), '120 items stay fully rendered');
+  assert(windowing.shouldWindow(121), 'lists above 120 enable windowing');
+  const items = [];
+  for (let i = 0; i < 130; i++) items.push({ key: 'k' + i });
+  const chunks = windowing.chunkList(items, 40);
+  assertEqual(chunks.length, 4, '130 items split into 4 chunks of 40');
+  assert(chunks[0].visible && chunks[2].visible && !chunks[3].visible, 'initial window keeps the first chunks visible');
+  const moved = windowing.applyVisibility(chunks, [3]);
+  assert(moved[3].visible && moved[2].visible && !moved[0].visible, 'windowing keeps neighbors and collapses far chunks');
+  assertEqual(windowing.flattenVisible(moved).length, moved.filter((c) => c.visible).reduce((s, c) => s + c.count, 0), 'visible flatten matches visible chunks');
+}
+
+function testHighlightAndRecent() {
+  const highlight = require('../utils/highlight');
+  const recent = require('../utils/recent');
+  const segs = highlight.splitHighlight('招牌猪脚饭', '猪脚');
+  assertEqual(segs.length, 3, 'highlight splits prefix match suffix');
+  assertEqual(segs[1].text, '猪脚', 'highlight middle segment is the keyword');
+  assert(segs[1].hit, 'keyword segment is marked hit');
+  const none = highlight.splitHighlight('肠粉', '牛肉');
+  assertEqual(none.length, 1, 'no match stays a single segment');
+  assert(!none[0].hit, 'no match is not highlighted');
+  const ci = highlight.splitHighlight('Beef饭', 'beef');
+  assert(ci.some((s) => s.hit && s.text === 'Beef'), 'highlight is case-insensitive');
+
+  let list = recent.pushRecent([], '烧腊');
+  list = recent.pushRecent(list, '肠粉');
+  list = recent.pushRecent(list, '烧腊');
+  assertEqual(list[0], '烧腊', 'recent search moves repeated keyword to front');
+  assertEqual(list.length, 2, 'recent search deduplicates');
+  for (let i = 0; i < 10; i++) list = recent.pushRecent(list, '词' + i);
+  assertEqual(list.length, 8, 'recent search keeps at most 8 items');
+  assertEqual(recent.clearRecent().length, 0, 'clear recent returns empty list');
+  assert(recent.CAMPUS_PILLS.indexOf('麻辣烫') >= 0, 'campus pills include 麻辣烫');
+}
+
 async function main() {
   const seed = require('../data/seed');
   validateSeed(seed);
@@ -1015,6 +1177,10 @@ async function main() {
   await testCloudFunction();
   await testFeedbackCloud();
   testMiniProgramSources();
+  testPhaseComponents();
+  testTweenHelper();
+  testLazySearchAndWindow(seed);
+  testHighlightAndRecent();
 
   console.log('passed:', passed);
   console.log('failed:', failed);

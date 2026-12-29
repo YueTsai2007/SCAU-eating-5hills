@@ -44,6 +44,7 @@
 │   ├── likes/      点赞/点踩云函数（每日一票，身份取 OPENID）
 │   ├── feedback/   菜单纠错上报（OPENID 限流）
 │   └── menu/       云端热更新菜单清单与正文
+├── components/     菜品行 / 店铺卡片 / 底部抽屉
 ├── custom-tab-bar/ 自定义底部导航
 ├── images/food/    分类默认插画
 ├── project.config.json              开发者工具项目配置
@@ -54,6 +55,10 @@
 │   ├── store.js    本地数据层（内置菜单驻留内存，本机只存清单/自定义增量）
 │   ├── likes.js    点赞/点踩客户端
 │   ├── search.js   菜品搜索
+│   ├── tween.js    统计数字插值
+│   ├── windowing.js 搜索长列表分段窗口
+│   ├── highlight.js 搜索关键字分段高亮
+│   ├── recent.js   最近搜索
 │   ├── stats.js    饮食统计聚合（时段筛选、趋势、分布、排行、预算）
 │   ├── prefs.js    本机收藏 / 拉黑 / 备注 / 随机筛选 / 预算
 │   ├── filters.js  价格、快捷标签与条件随机

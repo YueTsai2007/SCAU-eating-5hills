@@ -77,10 +77,40 @@ page {
   margin-bottom: 16rpx;
 }
 
+.swipe-row {
+  position: relative;
+  overflow: hidden;
+}
+
+.swipe-actions {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: stretch;
+}
+
+.swipe-act {
+  width: 140rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  font-size: 24rpx;
+  font-weight: 600;
+}
+
+.swipe-act.eat { background: #31845D; }
+.swipe-act.del { background: #A15A52; }
+
 .line {
   display: flex;
   align-items: center;
   padding: 18rpx 0;
+  background: #ffffff;
+  position: relative;
+  z-index: 1;
   transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -91,22 +121,29 @@ page {
 .line-name {
   font-size: 28rpx;
   color: #202720;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 
 .line-price {
   font-size: 24rpx;
   color: #176342;
   margin-top: 6rpx;
+  font-variant-numeric: tabular-nums;
 }
 
 /* 已吃打勾 */
 .check {
   width: 44rpx;
   height: 44rpx;
+  padding: 18rpx;
   border-radius: 50%;
   border: 3rpx solid #B9C3BB;
-  margin-right: 20rpx;
+  margin-right: 8rpx;
   flex-shrink: 0;
+  box-sizing: content-box;
   display: flex;
   align-items: center;
   justify-content: center;

@@ -1,0 +1,17 @@
+<wxs module="sheet" src="./sheet.wxs"></wxs>
+<view wx:if="{{show}}" class="sheet-root {{leaving ? 'leaving' : ''}} {{aboveTab ? 'above-tab' : ''}}">
+  <view class="sheet-mask" bindtap="onMaskTap"></view>
+  <view
+    class="sheet-panel"
+    data-scroll-top="{{innerScrollTop}}"
+    catchtouchstart="{{sheet.touchstart}}"
+    catchtouchmove="{{sheet.touchmove}}"
+    catchtouchend="{{sheet.touchend}}"
+    catchtap="noop"
+  >
+    <view class="sheet-grabber"></view>
+    <scroll-view class="sheet-body" scroll-y enhanced show-scrollbar="{{false}}" bindscroll="onInnerScroll">
+      <slot></slot>
+    </scroll-view>
+  </view>
+</view>

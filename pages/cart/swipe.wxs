@@ -1,0 +1,58 @@
+var startX = 0
+var startY = 0
+var lastX = 0
+var axis = ''
+var locked = false
+
+function touchstart(e, ins) {
+  var t = e.touches[0]
+  if (!t) return
+  startX = t.clientX
+  startY = t.clientY
+  lastX = startX
+  axis = ''
+  locked = false
+}
+
+function touchmove(e, ins) {
+  var t = e.touches[0]
+  if (!t) return
+  var dx = t.clientX - startX
+  var dy = t.clientY - startY
+  if (!axis) {
+    if (dx * dx + dy * dy < 36) return
+    axis = (dx * dx > dy * dy) ? 'x' : 'y'
+    locked = axis === 'y'
+  }
+  if (locked || axis !== 'x') return
+  lastX = t.clientX
+  var x = dx
+  if (x > 0) x = 0
+  if (x < -168) x = -168
+  var row = ins.selectComponent('.swipe-front')
+  if (row) row.setStyle({ transform: 'translateX(' + x + 'px)' })
+}
+
+function touchend(e, ins) {
+  if (axis !== 'x') {
+    axis = ''
+    return
+  }
+  var dx = lastX - startX
+  var open = dx < -56
+  var row = ins.selectComponent('.swipe-front')
+  if (row) {
+    row.setStyle({
+      transform: 'translateX(' + (open ? -168 : 0) + 'px)',
+      transition: 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)'
+    })
+  }
+  ins.callMethod('onSwipeEnd', { open: open })
+  axis = ''
+}
+
+module.exports = {
+  touchstart: touchstart,
+  touchmove: touchmove,
+  touchend: touchend
+}

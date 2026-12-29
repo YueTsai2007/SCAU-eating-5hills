@@ -4,8 +4,8 @@
   right: 0;
   bottom: 0;
   display: flex;
-  background: #ffffff;
-  border-top: 1rpx solid #E8ECE7;
+  background: rgba(255, 255, 255, 0.96);
+  border-top: 1rpx solid rgba(255, 255, 255, 0.85);
   padding-bottom: env(safe-area-inset-bottom);
   z-index: 999;
 }
@@ -16,25 +16,61 @@
   flex-direction: column;
   align-items: center;
   padding: 12rpx 0 10rpx;
+  min-height: 88rpx;
   transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tab-item.active {
+  transform: translateY(-4rpx);
+}
+
+.tab-icon-wrap {
+  position: relative;
 }
 
 .tab-icon {
   font-size: 44rpx;
   line-height: 1.2;
-  opacity: 0.55;
+  opacity: 0.45;
   transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .tab-icon.on {
   opacity: 1;
-  transform: scale(1.06);
+  transform: scale(1.08);
+}
+
+.tab-badge {
+  position: absolute;
+  top: -8rpx;
+  right: -22rpx;
+  min-width: 28rpx;
+  padding: 0 8rpx;
+  height: 28rpx;
+  line-height: 28rpx;
+  border-radius: 999rpx;
+  background: #31845D;
+  color: #ffffff;
+  font-size: 18rpx;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.tab-badge.bounce {
+  animation: badgeBounce 180ms cubic-bezier(0.34, 1.35, 0.64, 1);
+}
+
+@keyframes badgeBounce {
+  0% { transform: scale(0.72); }
+  58% { transform: scale(1.18); }
+  100% { transform: scale(1); }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .tab-item,
   .tab-icon,
-  .tab-icon.on {
+  .tab-icon.on,
+  .tab-badge.bounce {
     animation: none !important;
     transition: none !important;
   }

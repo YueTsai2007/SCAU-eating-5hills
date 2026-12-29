@@ -428,7 +428,6 @@ function buildIndex(d) {
   const dishesByShopId = {};
   const dishCountByShop = {};
   const shopsByHallId = {};
-  const searchRows = [];
   (d.halls || []).forEach((h) => { hallById[h.id] = h; });
   (d.shops || []).forEach((s) => {
     shopById[s.id] = s;
@@ -440,13 +439,6 @@ function buildIndex(d) {
     if (!dishesByShopId[x.shopId]) dishesByShopId[x.shopId] = [];
     dishesByShopId[x.shopId].push(x);
     dishCountByShop[x.shopId] = (dishCountByShop[x.shopId] || 0) + 1;
-    const shop = shopById[x.shopId];
-    searchRows.push({
-      dish: x,
-      nameLower: String(x.name || '').toLowerCase(),
-      shopId: x.shopId,
-      hallId: shop ? shop.hallId : 0
-    });
   });
   return {
     hallById,
@@ -455,8 +447,23 @@ function buildIndex(d) {
     dishesByShopId,
     dishCountByShop,
     shopsByHallId,
-    searchRows
+    searchRows: null
   };
+}
+
+function buildSearchRows(d, idx) {
+  const shopById = (idx && idx.shopById) || {};
+  const searchRows = [];
+  (d.dishes || []).forEach((x) => {
+    const shop = shopById[x.shopId];
+    searchRows.push({
+      dish: x,
+      nameLower: String(x.name || '').toLowerCase(),
+      shopId: x.shopId,
+      hallId: shop ? shop.hallId : 0
+    });
+  });
+  return searchRows;
 }
 
 function rebuildIndex(d) {
@@ -571,6 +578,18 @@ function getEatLogRevision() {
 function getIndex() {
   load();
   return index || rebuildIndex(cache);
+}
+
+/** 首次搜索或空闲预热时才构建小写菜名索引，冷启动只保留轻量结构。 */
+function ensureSearchIndex() {
+  const idx = getIndex();
+  if (idx.searchRows) return idx;
+  idx.searchRows = buildSearchRows(cache || {}, idx);
+  return idx;
+}
+
+function searchIndexReady() {
+  return !!(index && index.searchRows);
 }
 
 function shopById(id) {
@@ -1066,7 +1085,7 @@ function resetForLogout() {
 module.exports = {
   init, load, resetCache, peek,
   revision: getRevision, eatLogRevision: getEatLogRevision,
-  getIndex, buildIndex,
+  getIndex, buildIndex, ensureSearchIndex, searchIndexReady,
   shopById, dishById, dishesOfShop, dishCountOfShop, shopsOfHall, hallById,
   localImage, setLocalImage, persistTempImage,
   addShop, deleteShop, addDish,

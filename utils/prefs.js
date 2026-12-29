@@ -3,6 +3,7 @@
  * 只处理纯数据，不碰菜单数据包。
  */
 const NOTE_MAX = 60;
+const recentUtil = require('./recent');
 
 function defaultRandom() {
   return {
@@ -27,7 +28,8 @@ function defaultPrefs() {
     banDishes: [],
     notes: { shops: {}, dishes: {} },
     random: defaultRandom(),
-    budget: defaultBudget()
+    budget: defaultBudget(),
+    recentSearches: []
   };
 }
 
@@ -78,7 +80,8 @@ function normalizePrefs(raw) {
     budget: {
       monthCents: Math.max(0, Math.round(Number(budget.monthCents) || 0)),
       weekCents: Math.max(0, Math.round(Number(budget.weekCents) || 0))
-    }
+    },
+    recentSearches: recentUtil.normalizeRecent(src.recentSearches)
   };
 }
 

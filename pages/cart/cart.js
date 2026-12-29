@@ -40,6 +40,9 @@ Page({
     this.refresh();
     this.unsubscribe();
     this._unsub = getApp().subscribe(() => this.refresh(true));
+    if (typeof this.getTabBar === 'function' && this.getTabBar() && this.getTabBar().syncCart) {
+      this.getTabBar().syncCart();
+    }
   },
 
   onHide() { this.unsubscribe(); },
@@ -68,6 +71,7 @@ Page({
         byShop[l.shopId] = g;
         groups.push(g);
       }
+      const price = format.priceParts(format.yuan(l.price));
       g.lines.push({
         lineKey: l.dishId + ':' + (l.note || '') + ':' + (l.size || ''),
         dishId: l.dishId,
@@ -78,6 +82,8 @@ Page({
         noteText: l.note ? '(' + l.note + ')' : '',
         quantity: l.quantity,
         priceText: format.yuan(l.price),
+        priceInt: price.int,
+        priceDec: price.dec,
         done: !!l.done
       });
     });
@@ -122,5 +128,24 @@ Page({
 
   goBrowse() {
     wx.switchTab({ url: '/pages/halls/halls' });
+  },
+
+  onSwipeEnd() {},
+
+  swipeEat(e) {
+    const { dishid, note, size } = e.currentTarget.dataset;
+    const line = store.load().cart.find((l) =>
+      l.dishId === Number(dishid) && (l.note || '') === (note || '') && (l.size || '') === (size || ''));
+    if (line && line.done) return;
+    this.toggleDone(e);
+  },
+
+  swipeDelete(e) {
+    const { dishid, note, size, qty } = e.currentTarget.dataset;
+    sync.markLocalChange();
+    store.changeCartQuantity(Number(dishid), note, -Math.max(1, Number(qty) || 1), size);
+    motion.hapticLight();
+    this.refresh(true);
+    sync.scheduleSync();
   }
 });

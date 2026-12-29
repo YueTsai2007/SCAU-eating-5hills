@@ -3,6 +3,9 @@ const format = require('../../utils/format');
 const searchUtil = require('../../utils/search');
 const filters = require('../../utils/filters');
 const prefsUtil = require('../../utils/prefs');
+const highlight = require('../../utils/highlight');
+const recentUtil = require('../../utils/recent');
+const windowing = require('../../utils/windowing');
 
 Page({
   data: {
@@ -14,13 +17,18 @@ Page({
     searchHalls: [],
     selHallName: '',
     results: [],
+    chunks: [],
+    windowed: false,
     total: 0,
     hasMore: false,
     searching: false,
     loadingMore: false,
     priceBand: '',
     tag: '',
-    filterOn: false
+    filterOn: false,
+    recentSearches: [],
+    campusPills: recentUtil.CAMPUS_PILLS,
+    scrolled: false
   },
 
   SEARCH_PAGE: 40,
@@ -40,12 +48,14 @@ Page({
       priceBand,
       tag,
       filterOn: !!(priceBand || tag),
-      focus: !(priceBand || tag)
+      focus: !(priceBand || tag),
+      recentSearches: store.getPrefs().recentSearches || []
     });
     if (priceBand || tag) this.doSearch('');
   },
 
   onShow() {
+    this.setData({ recentSearches: store.getPrefs().recentSearches || [] });
     if (this.data.kw || this.data.filterOn) this.decorateResults();
   },
 
@@ -54,6 +64,7 @@ Page({
       clearTimeout(this._searchTimer);
       this._searchTimer = null;
     }
+    this.disconnectWindow();
   },
 
   onSearch(e) {
@@ -63,7 +74,11 @@ Page({
     if (!kw && !this.data.filterOn) {
       this._allResults = [];
       this._hallResults = [];
-      this.setData({ searchStep: 'halls', searchHalls: [], selHallName: '', results: [], total: 0, hasMore: false, searching: false, loadingMore: false });
+      this.disconnectWindow();
+      this.setData({
+        searchStep: 'halls', searchHalls: [], selHallName: '', results: [], chunks: [],
+        windowed: false, total: 0, hasMore: false, searching: false, loadingMore: false
+      });
       return;
     }
     if (!this.data.searching) this.setData({ searching: true });
@@ -74,23 +89,42 @@ Page({
     return { priceBand: this.data.priceBand, tag: this.data.tag };
   },
 
-  decorateList(list) {
+  decorateItem(item) {
     const prefs = store.getPrefs();
-    return (list || []).map((item) => Object.assign({}, item, {
+    const kw = this.data.kw;
+    return Object.assign({}, item, {
       mark: prefsUtil.markOf(prefs, 'dishes', item.dishId),
-      note: prefsUtil.noteOf(prefs, 'dishes', item.dishId)
-    }));
+      note: prefsUtil.noteOf(prefs, 'dishes', item.dishId),
+      nameSegs: highlight.splitHighlight(item.name, kw),
+      shopSegs: highlight.splitHighlight(item.shopName, kw),
+      price: format.priceParts(item.priceText)
+    });
+  },
+
+  decorateList(list) {
+    return (list || []).map((item) => this.decorateItem(item));
   },
 
   decorateResults() {
     if (this._allResults) this._allResults = this.decorateList(this._allResults);
     if (this._hallResults) this._hallResults = this.decorateList(this._hallResults);
     if (this.data.results && this.data.results.length) {
-      this.setData({ results: this.decorateList(this.data.results) });
+      const results = this.decorateList(this.data.results);
+      this.applyRendered(results, this.data.hasMore);
     }
   },
 
+  rememberSearch(kw) {
+    const q = String(kw || '').trim();
+    if (!q) return;
+    const prefs = store.getPrefs();
+    prefs.recentSearches = recentUtil.pushRecent(prefs.recentSearches, q);
+    store.savePrefs(prefs);
+    this.setData({ recentSearches: prefs.recentSearches });
+  },
+
   doSearch(kw) {
+    store.ensureSearchIndex();
     const d = store.load();
     const found = searchUtil.searchDishes(d, kw || '', format.yuan);
     const idx = store.getIndex();
@@ -111,15 +145,29 @@ Page({
     });
     const searchHalls = Object.keys(hallAgg).map((k) => {
       const h = hallAgg[k];
-      return { hallId: h.hallId, hallName: h.hallName, count: h.count, shopCount: Object.keys(h.shops).length };
+      return {
+        hallId: h.hallId,
+        hallName: h.hallName,
+        count: h.count,
+        shopCount: Object.keys(h.shops).length,
+        id: h.hallId,
+        name: h.hallName,
+        description: Object.keys(h.shops).length + ' 家店铺有你想吃的',
+        dishCount: h.count,
+        image: ''
+      };
     });
     this._allResults = this.decorateList(filtered);
     this._hallResults = [];
+    if (kw) this.rememberSearch(kw);
+    this.disconnectWindow();
     this.setData({
       searchStep: 'halls',
       searchHalls,
       selHallName: '',
       results: [],
+      chunks: [],
+      windowed: false,
       total: filtered.length,
       hasMore: false,
       searching: false,
@@ -146,7 +194,7 @@ Page({
   },
 
   tapSearchHall(e) {
-    const hallId = Number(e.currentTarget.dataset.hallId) || 0;
+    const hallId = Number((e.detail && (e.detail.hallId || e.detail.id)) || e.currentTarget.dataset.hallId) || 0;
     const hall = this.data.searchHalls.find((h) => h.hallId === hallId);
     if (!hall) return;
     this._hallResults = (this._allResults || []).filter((x) => x.hallId === hallId);
@@ -154,21 +202,58 @@ Page({
     this.setData({
       searchStep: 'dishes',
       selHallName: hall.hallName,
-      total: this._hallResults.length,
-      results: first,
-      hasMore: first.length < this._hallResults.length
+      total: this._hallResults.length
     });
+    this.applyRendered(first, first.length < this._hallResults.length);
   },
 
   backToSearchHalls() {
     this._hallResults = [];
+    this.disconnectWindow();
     this.setData({
       searchStep: 'halls',
       selHallName: '',
       results: [],
+      chunks: [],
+      windowed: false,
       total: (this._allResults || []).length,
       hasMore: false
     });
+  },
+
+  applyRendered(results, hasMore) {
+    const windowed = windowing.shouldWindow(results.length);
+    const chunks = windowed ? windowing.chunkList(results, windowing.CHUNK_SIZE) : [];
+    this.setData({ results, hasMore, windowed, chunks, loadingMore: false }, () => {
+      if (windowed) this.bindWindow();
+      else this.disconnectWindow();
+    });
+  },
+
+  bindWindow() {
+    this.disconnectWindow();
+    if (!wx.createIntersectionObserver) return;
+    const ob = wx.createIntersectionObserver(this, { observeAll: true, thresholds: [0.01] });
+    ob.relativeTo('.search-body').observe('.chunk-sentinel', (res) => {
+      if (!res) return;
+      const idx = Number(res.dataset && res.dataset.index);
+      if (!isFinite(idx)) return;
+      this._visibleChunks = this._visibleChunks || {};
+      if (res.intersectionRatio > 0) this._visibleChunks[idx] = true;
+      else delete this._visibleChunks[idx];
+      const visible = Object.keys(this._visibleChunks).map((k) => Number(k));
+      const chunks = windowing.applyVisibility(this.data.chunks, visible);
+      this.setData({ chunks });
+    });
+    this._windowOb = ob;
+  },
+
+  disconnectWindow() {
+    if (this._windowOb) {
+      this._windowOb.disconnect();
+      this._windowOb = null;
+    }
+    this._visibleChunks = {};
   },
 
   loadMoreResults() {
@@ -184,12 +269,20 @@ Page({
       const batch = all.slice(start, start + this.SEARCH_PAGE);
       const patch = { hasMore: start + batch.length < all.length, loadingMore: false };
       batch.forEach((item, i) => { patch['results[' + (start + i) + ']'] = item; });
-      this.setData(patch);
+      this.setData(patch, () => {
+        this.applyRendered(this.data.results, this.data.results.length < all.length);
+      });
     });
   },
 
   onReachBottom() {
     this.loadMoreResults();
+  },
+
+  onBodyScroll(e) {
+    const top = (e.detail && e.detail.scrollTop) || 0;
+    if (!this.data.scrolled && top > 16) this.setData({ scrolled: true });
+    else if (this.data.scrolled && top < 8) this.setData({ scrolled: false });
   },
 
   clearSearch() {
@@ -199,15 +292,38 @@ Page({
     }
     this._allResults = [];
     this._hallResults = [];
-    this.setData({ kw: '', searchStep: 'halls', searchHalls: [], selHallName: '', results: [], total: 0, hasMore: false, searching: false, loadingMore: false });
+    this.disconnectWindow();
+    this.setData({
+      kw: '', searchStep: 'halls', searchHalls: [], selHallName: '', results: [], chunks: [],
+      windowed: false, total: 0, hasMore: false, searching: false, loadingMore: false
+    });
     if (this.data.filterOn) this.doSearch('');
   },
 
+  clearRecent() {
+    const prefs = store.getPrefs();
+    prefs.recentSearches = recentUtil.clearRecent();
+    store.savePrefs(prefs);
+    this.setData({ recentSearches: [] });
+  },
+
+  tapRecent(e) {
+    const kw = e.currentTarget.dataset.kw || '';
+    this.setData({ kw, focus: false });
+    this.doSearch(kw);
+  },
+
+  relaxFilters() {
+    this.setData({ priceBand: '', tag: '', filterOn: false });
+    if (this.data.kw) this.doSearch(this.data.kw);
+    else this.clearSearch();
+  },
+
   openResult(e) {
-    const { shopId, shopName, dishId } = e.currentTarget.dataset;
+    const ds = e.currentTarget.dataset;
     wx.navigateTo({
-      url: '/pages/shop/shop?shopId=' + shopId + '&name=' + encodeURIComponent(shopName) +
-        '&floor=0&dish=' + (dishId || 0) + '&hl=1'
+      url: '/pages/shop/shop?shopId=' + ds.shopId + '&name=' + encodeURIComponent(ds.shopName) +
+        '&floor=0&dish=' + (ds.dishId || 0) + '&hl=1'
     });
   }
 });

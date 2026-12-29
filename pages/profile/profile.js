@@ -28,10 +28,15 @@ Page({
     return { title: '华农食堂 · 六大食堂菜单随手查', path: '/pages/halls/halls' };
   },
 
+  goHalls() {
+    wx.switchTab({ url: '/pages/halls/halls' });
+  },
+
   onShow() {
     if (typeof this.getTabBar === 'function' && this.getTabBar()) {
       const bar = this.getTabBar();
       if (bar.data.selected !== 3) bar.setData({ selected: 3 });
+      if (bar.syncCart) bar.syncCart();
     }
     this.refresh();
     this.refreshMenuInfo();

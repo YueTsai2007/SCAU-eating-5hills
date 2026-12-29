@@ -21,7 +21,12 @@
 
   <view class="card">
     <view class="section-title">常吃收藏 / 踩雷避坑</view>
-    <view wx:if="{{!favItems.length && !banItems.length}}" class="muted">在店铺页给店铺或菜品点「常吃收藏」或「踩雷避坑」，就会汇总到这里。</view>
+    <view wx:if="{{!favItems.length && !banItems.length}}" class="empty-card">
+      <view class="empty-emoji">⭐</view>
+      <view class="empty-title">还没有收藏或踩雷</view>
+      <view class="empty-sub">在店铺页给店铺或菜品点「常吃收藏」或「踩雷避坑」，就会汇总到这里。</view>
+      <button class="btn btn-primary empty-btn" hover-class="press-hover" hover-stay-time="70" bindtap="goHalls">去逛逛食堂</button>
+    </view>
     <view class="mark-item" wx:for="{{favItems}}" wx:key="key" data-shop-id="{{item.shopId}}" data-dish-id="{{item.dishId}}" data-title="{{item.title}}" bindtap="openMark">
       <view class="mark-name">❤ {{item.title}}</view>
       <view class="muted">{{item.sub || '店铺'}}{{item.note ? ' · ' + item.note : ''}}</view>

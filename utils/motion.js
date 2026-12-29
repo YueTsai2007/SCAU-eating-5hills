@@ -8,6 +8,12 @@ function hapticLight() {
   try { wx.vibrateShort({ type: 'light' }); } catch (_) { /* 设备或不支持时忽略 */ }
 }
 
+function hapticMedium() {
+  try { wx.vibrateShort({ type: 'medium' }); } catch (_) {
+    try { wx.vibrateShort({ type: 'light' }); } catch (e) { /* 设备或不支持时忽略 */ }
+  }
+}
+
 function readPath(obj, path) {
   if (!path || path.indexOf('.') < 0) return obj ? obj[path] : undefined;
   const parts = path.split('.');
@@ -39,4 +45,4 @@ function playExit(page, leavingKey, timerKey, finish) {
   }, EXIT_MS);
 }
 
-module.exports = { hapticLight, playExit, clearTimer, EXIT_MS };
+module.exports = { hapticLight, hapticMedium, playExit, clearTimer, EXIT_MS };

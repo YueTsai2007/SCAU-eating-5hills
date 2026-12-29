@@ -1,5 +1,5 @@
+<wxs module="swipe" src="./swipe.wxs"></wxs>
 <view class="list-page">
-  <!-- 头部栏 -->
   <view class="header">
     <view class="logo-box">🧾</view>
     <view class="grow">
@@ -11,34 +11,47 @@
 
   <block wx:if="{{count}}">
     <scroll-view class="list" scroll-y enhanced show-scrollbar="{{false}}">
-      <!-- 按店铺分组 -->
       <view class="shop-group" wx:for="{{groups}}" wx:key="shopId" wx:for-item="group">
         <view class="group-name">{{group.shopName}}</view>
         <view class="divider"></view>
-        <view class="line {{item.done ? 'done' : ''}}" wx:for="{{group.lines}}" wx:key="lineKey"
-          data-dishid="{{item.dishId}}" data-note="{{item.note}}" data-size="{{item.size}}">
-          <view class="check {{item.done ? 'on' : ''}}"
-            hover-class="press-hover" hover-stay-time="70"
-            data-dishid="{{item.dishId}}" data-note="{{item.note}}" data-size="{{item.size}}" catchtap="toggleDone">{{item.done ? '✓' : ''}}</view>
-          <view class="grow">
-            <view class="line-name">{{item.dishName}} <text class="muted">{{item.sizeText}}{{item.noteText}}</text></view>
-            <view class="line-price">{{item.priceText}}</view>
+        <view class="swipe-row" wx:for="{{group.lines}}" wx:key="lineKey">
+          <view class="swipe-actions">
+            <view class="swipe-act eat" data-dishid="{{item.dishId}}" data-note="{{item.note}}" data-size="{{item.size}}" catchtap="swipeEat">打卡已吃</view>
+            <view class="swipe-act del" data-dishid="{{item.dishId}}" data-note="{{item.note}}" data-size="{{item.size}}" data-qty="{{item.quantity}}" catchtap="swipeDelete">删除</view>
           </view>
-          <view class="stepper">
-            <button class="stepper-btn" size="mini" hover-class="press-hover" hover-stay-time="70"
-              data-dishid="{{item.dishId}}" data-note="{{item.note}}" data-size="{{item.size}}" data-delta="-1"
-              catchtap="adjust">−</button>
-            <view class="stepper-num">{{item.quantity}}</view>
-            <button class="stepper-btn plus" size="mini" hover-class="press-hover" hover-stay-time="70"
-              data-dishid="{{item.dishId}}" data-note="{{item.note}}" data-size="{{item.size}}" data-delta="1"
-              catchtap="adjust">＋</button>
+          <view
+            class="line swipe-front {{item.done ? 'done' : ''}}"
+            data-dishid="{{item.dishId}}" data-note="{{item.note}}" data-size="{{item.size}}"
+            bindtouchstart="{{swipe.touchstart}}"
+            bindtouchmove="{{swipe.touchmove}}"
+            bindtouchend="{{swipe.touchend}}"
+          >
+            <view class="check {{item.done ? 'on' : ''}}"
+              hover-class="press-hover" hover-stay-time="70"
+              data-dishid="{{item.dishId}}" data-note="{{item.note}}" data-size="{{item.size}}" catchtap="toggleDone">{{item.done ? '✓' : ''}}</view>
+            <view class="grow">
+              <view class="line-name">{{item.dishName}} <text class="muted">{{item.sizeText}}{{item.noteText}}</text></view>
+              <view class="line-price price-row">
+                <text class="price-yen">¥</text>
+                <text class="price-int">{{item.priceInt}}</text>
+                <text class="price-dec">{{item.priceDec}}</text>
+              </view>
+            </view>
+            <view class="stepper">
+              <button class="stepper-btn" size="mini" hover-class="press-hover" hover-stay-time="70"
+                data-dishid="{{item.dishId}}" data-note="{{item.note}}" data-size="{{item.size}}" data-delta="-1"
+                catchtap="adjust">−</button>
+              <view class="stepper-num">{{item.quantity}}</view>
+              <button class="stepper-btn plus" size="mini" hover-class="press-hover" hover-stay-time="70"
+                data-dishid="{{item.dishId}}" data-note="{{item.note}}" data-size="{{item.size}}" data-delta="1"
+                catchtap="adjust">＋</button>
+            </view>
           </view>
         </view>
       </view>
       <view class="tail-space"></view>
     </scroll-view>
 
-    <!-- 底部状态栏 -->
     <view class="footer-bar">
       <view class="grow footer-text">已吃 {{doneCount}} / 共 {{count}} 道</view>
       <button class="btn btn-ghost btn-sm" hover-class="press-hover" hover-stay-time="70" disabled="{{!doneCount}}" bindtap="clearDone">清掉吃过的</button>
@@ -50,7 +63,7 @@
       <view class="empty-emoji">🥬</view>
       <view class="empty-title">清单还是空的</view>
       <view class="empty-sub">逛菜单时点 ＋ 把想吃的存进来，到食堂不怕忘</view>
-      <button class="btn btn-primary empty-btn" hover-class="press-hover" hover-stay-time="70" bindtap="goBrowse">去逛逛菜单</button>
+      <button class="btn btn-primary empty-btn" hover-class="press-hover" hover-stay-time="70" bindtap="goBrowse">去逛逛食堂</button>
     </view>
   </view>
 </view>

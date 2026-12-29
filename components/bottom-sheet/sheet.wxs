@@ -1,0 +1,66 @@
+var startY = 0
+var lastY = 0
+var startT = 0
+var dragging = false
+var locked = false
+
+function now() {
+  return getDate().getTime()
+}
+
+function touchstart(e, ins) {
+  var t = e.touches[0]
+  if (!t) return
+  var ds = e.instance.getDataset()
+  var scrollTop = ds.scrollTop ? ds.scrollTop * 1 : 0
+  locked = scrollTop > 2
+  startY = t.clientY
+  lastY = startY
+  startT = now()
+  dragging = !locked
+}
+
+function touchmove(e, ins) {
+  if (!dragging) return
+  var t = e.touches[0]
+  if (!t) return
+  var y = t.clientY
+  var dy = y - startY
+  if (dy < 0) dy = 0
+  lastY = y
+  var panel = ins.selectComponent('.sheet-panel')
+  var mask = ins.selectComponent('.sheet-mask')
+  if (panel) panel.setStyle({ transform: 'translateY(' + dy + 'px)' })
+  if (mask) {
+    var opacity = 1 - dy / 420
+    if (opacity < 0.18) opacity = 0.18
+    mask.setStyle({ opacity: opacity + '' })
+  }
+}
+
+function touchend(e, ins) {
+  if (!dragging) {
+    dragging = false
+    locked = false
+    return
+  }
+  dragging = false
+  var dy = lastY - startY
+  if (dy < 0) dy = 0
+  var dt = now() - startT
+  var v = dt > 0 ? dy / dt : 0
+  var panel = ins.selectComponent('.sheet-panel')
+  var mask = ins.selectComponent('.sheet-mask')
+  if (dy > 88 || v > 0.55) {
+    ins.callMethod('onWxsDismiss')
+    return
+  }
+  if (panel) panel.setStyle({ transform: 'translateY(0px)', transition: 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)' })
+  if (mask) mask.setStyle({ opacity: '1', transition: 'opacity 180ms cubic-bezier(0.22, 1, 0.36, 1)' })
+}
+
+module.exports = {
+  touchstart: touchstart,
+  touchmove: touchmove,
+  touchend: touchend
+}

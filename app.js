@@ -9,7 +9,13 @@ App({
   globalData: {
     status: '仅保存在本机',
     conflict: false,
-    account: null
+    account: null,
+    cartBumpAt: 0
+  },
+
+  bumpCartBadge() {
+    this.globalData.cartBumpAt = Date.now();
+    this.notify();
   },
   _listeners: [],
   _syncing: false,
@@ -21,6 +27,10 @@ App({
     }
     store.init();
     menuSync.checkInBackground();
+    /* 空闲时再预热搜索小写索引，避免拖慢冷启动 */
+    setTimeout(() => {
+      try { store.ensureSearchIndex(); } catch (e) { /* 预热失败不影响浏览 */ }
+    }, 480);
     wx.showShareMenu({ menus: ['shareAppMessage', 'shareTimeline'] });
     sync.onStatus((payload) => this.setStatus(payload));
     this.refreshAccount();
