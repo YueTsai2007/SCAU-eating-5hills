@@ -82,6 +82,8 @@ Page({
     form: { name: '', category: '', description: '', priceYuan: '', imagePath: '' },
     modal: null,
     modalLeaving: false,
+    dishMenu: null,
+    menuLeaving: false,
     addedDishId: 0,
     shopMark: '',
     shopNote: '',
@@ -173,6 +175,7 @@ Page({
     likes.flushNow();
     motion.finishExit(this, '_formExitTimer');
     motion.finishExit(this, '_modalExitTimer');
+    motion.finishExit(this, '_menuExitTimer');
     motion.finishExit(this, '_feedbackExitTimer');
     motion.clearTimer(this, '_addedTimer');
     if (this.data.addedDishId) this.setData({ addedDishId: 0 });
@@ -188,6 +191,7 @@ Page({
     likes.flushNow();
     motion.clearTimer(this, '_formExitTimer');
     motion.clearTimer(this, '_modalExitTimer');
+    motion.clearTimer(this, '_menuExitTimer');
     motion.clearTimer(this, '_addedTimer');
     motion.clearTimer(this, '_feedbackExitTimer');
   },
@@ -700,16 +704,57 @@ Page({
     this.refresh(true);
   },
 
-  toggleDishMark(e) {
-    const id = Number((e.detail && e.detail.id) || (e.currentTarget && e.currentTarget.dataset.id));
-    const mark = (e.detail && e.detail.mark) || (e.currentTarget && e.currentTarget.dataset.mark);
-    store.savePrefs(prefsUtil.toggleMark(store.getPrefs(), 'dishes', id, mark));
-    motion.hapticLight();
-    this.patchDishRow(id, { mark: prefsUtil.markOf(store.getPrefs(), 'dishes', id) });
+  /* ----- 菜品「⋯」菜单 ----- */
+
+  openDishMenu(e) {
+    const id = Number(e.detail && e.detail.id);
+    const dish = store.dishById(id);
+    if (!dish) return;
+    const prefs = store.getPrefs();
+    this.setData({
+      menuLeaving: false,
+      dishMenu: {
+        id,
+        name: dish.name,
+        custom: !!dish.custom,
+        mark: prefsUtil.markOf(prefs, 'dishes', id),
+        note: prefsUtil.noteOf(prefs, 'dishes', id)
+      }
+    });
   },
 
-  askDeleteDish(e) {
-    const id = Number(e.detail && e.detail.id);
+  closeDishMenu() {
+    if (!this.data.dishMenu || this.data.menuLeaving) return;
+    motion.playExit(this, 'menuLeaving', '_menuExitTimer', () => {
+      this.setData({ dishMenu: null, menuLeaving: false });
+    });
+  },
+
+  menuMark(e) {
+    if (!this.data.dishMenu) return;
+    const id = this.data.dishMenu.id;
+    store.savePrefs(prefsUtil.toggleMark(store.getPrefs(), 'dishes', id, e.currentTarget.dataset.mark));
+    const mark = prefsUtil.markOf(store.getPrefs(), 'dishes', id);
+    motion.hapticLight();
+    this.patchDishRow(id, { mark });
+    this.closeDishMenu();
+    wx.showToast({ title: mark === 'fav' ? '已收藏' : (mark === 'ban' ? '已标为踩雷' : '已取消'), icon: 'none' });
+  },
+
+  menuNote() {
+    if (!this.data.dishMenu) return;
+    const { id, note } = this.data.dishMenu;
+    this.setData({ dishMenu: null, noteTarget: { kind: 'dishes', id }, noteDraft: note });
+  },
+
+  menuDelete() {
+    if (!this.data.dishMenu) return;
+    const id = this.data.dishMenu.id;
+    this.setData({ dishMenu: null });
+    this.askDeleteDish(id);
+  },
+
+  askDeleteDish(id) {
     const dish = store.dishById(id);
     if (!dish || !dish.custom) return;
     wx.showModal({
@@ -729,14 +774,6 @@ Page({
 
   editShopNote() {
     this.setData({ noteTarget: { kind: 'shops', id: this.data.shopId }, noteDraft: this.data.shopNote || '' });
-  },
-
-  editDishNote(e) {
-    const id = Number((e.detail && e.detail.id) || (e.currentTarget && e.currentTarget.dataset.id));
-    this.setData({
-      noteTarget: { kind: 'dishes', id },
-      noteDraft: prefsUtil.noteOf(store.getPrefs(), 'dishes', id)
-    });
   },
 
   onNoteInput(e) {

@@ -14,8 +14,8 @@
   background: var(--bg-card, #ffffff);
   border: 1rpx solid var(--border-subtle, #E6E8EB);
   border-radius: 32rpx;
-  padding: 22rpx;
-  margin-bottom: 18rpx;
+  padding: 20rpx 22rpx;
+  margin-bottom: 16rpx;
   overflow: hidden;
   transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -44,9 +44,9 @@
 }
 
 .dish-img {
-  width: 176rpx;
-  height: 176rpx;
-  border-radius: 28rpx;
+  width: 144rpx;
+  height: 144rpx;
+  border-radius: 24rpx;
 }
 
 .dish-ph {
@@ -78,8 +78,8 @@
 
 .dish-desc {
   font-size: 22rpx;
-  color: var(--text-secondary, #7C867E);
-  margin-top: 10rpx;
+  color: var(--text-secondary, #66706A);
+  margin-top: 4rpx;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -87,7 +87,7 @@
 }
 
 .dish-price {
-  margin-top: 16rpx;
+  margin-top: 4rpx;
   color: #176342;
   font-variant-numeric: tabular-nums;
   display: flex;
@@ -110,63 +110,103 @@
   font-weight: 600;
 }
 
+.dish-tag {
+  display: inline-block;
+  margin-left: 10rpx;
+  padding: 2rpx 10rpx;
+  border-radius: 8rpx;
+  font-size: 20rpx;
+  font-weight: 500;
+  line-height: 1.5;
+  vertical-align: middle;
+}
+.dish-tag.fav { background: #F6EBD3; color: #8A5A12; }
+.dish-tag.ban { background: #F6EEEE; color: #A15A52; }
+
+.dish-acts {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  margin-top: 8rpx;
+}
+
 .vote-bar.sm {
-  margin-top: 12rpx;
   display: inline-flex;
   align-items: center;
   background: #F4F6F5;
-  border: 1rpx solid var(--border-subtle, #E6E8EB);
   border-radius: 999rpx;
-  padding: 2rpx 6rpx;
 }
 
-.vote-seg {
+.vote-bar.sm .vote-seg {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 8rpx;
   font-size: 22rpx;
-  color: #8a938d;
+  color: #66706A;
   border-radius: 999rpx;
-  padding: 8rpx 16rpx;
-  min-height: 56rpx;
-  box-sizing: border-box;
+  padding: 0 18rpx;
   font-variant-numeric: tabular-nums;
 }
 
+/* 看起来 60rpx 高，点按范围上下各多出 12rpx */
 .hit {
+  position: relative;
   min-width: 80rpx;
-  min-height: 80rpx;
+  min-height: 60rpx;
+  box-sizing: border-box;
+}
+.hit::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -12rpx;
+  bottom: -12rpx;
 }
 
-.vote-seg.up {
+.vote-bar.sm .vote-seg.up {
   color: #176342;
   background: #E8F3EC;
   font-weight: 700;
 }
 
-.vote-seg.down {
+.vote-bar.sm .vote-seg.down {
   color: #A15A52;
   background: #F6EEEE;
   font-weight: 700;
 }
 
-.vote-ico {
+.vote-bar.sm .vote-ico {
   width: 24rpx;
   height: 24rpx;
   flex-shrink: 0;
 }
 
-.vote-sep {
+.vote-bar.sm .vote-sep {
   width: 2rpx;
   height: 20rpx;
   background: #e2e8e4;
   flex-shrink: 0;
 }
 
+.more-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999rpx;
+  background: #F4F6F5;
+  color: #5A635D;
+  font-size: 30rpx;
+  font-weight: 700;
+  line-height: 1;
+}
+
 .dish-incart {
+  margin-left: 14rpx;
   font-size: 22rpx;
-  color: var(--text-secondary, #7C867E);
-  margin-top: 8rpx;
+  font-weight: 500;
+  color: var(--accent, #31845D);
   font-variant-numeric: tabular-nums;
 }
 
@@ -179,42 +219,11 @@
   font-size: 22rpx;
 }
 
-.dish-marks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8rpx;
-  margin-top: 10rpx;
-}
-
-.mark-mini {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 10rpx 18rpx;
-  border-radius: 999rpx;
-  background: #F0F3EF;
-  color: #5A635D;
-  font-size: 22rpx;
-}
-
-.mark-mini.fav { background: #F6EBD3; color: #8A5A12; }
-.mark-mini.ban { background: #F6EEEE; color: #A15A52; }
-.mark-mini.del { color: #B64035; }
-
-/* style v2 给未声明 size 的 button 固定 184px 宽并水平居中，选择器优先级压不过，只能 !important */
-.share-mini {
-  width: auto !important;
-  margin: 0 !important;
-  line-height: 1.4;
-  border: none;
-}
-.share-mini::after { border: none; }
-
 /* 类名写两遍：基础库的 wx-button[size=mini] 比单个类优先，会改掉 display、字号和内边距 */
 .add-btn.add-btn {
-  width: 88rpx;
-  height: 88rpx;
-  min-height: 88rpx;
+  width: 80rpx;
+  height: 80rpx;
+  min-height: 80rpx;
   border-radius: 50%;
   background: var(--accent, #31845D);
   color: #ffffff;
@@ -265,15 +274,16 @@
   .dish-card .price-suffix { font-size: 12px; }
   .dish-card .price-yen { margin-right: 1px; }
   .dish-card .price-int { font-size: 17px; }
-  .dish-card .hit { min-width: 40px; min-height: 32px; box-sizing: border-box; }
-  .dish-card .vote-bar.sm { margin-top: 6px; padding: 1px 3px; }
-  .dish-card .vote-bar.sm .vote-seg { font-size: 12px; min-height: 32px; padding: 4px 10px; gap: 4px; }
+  .dish-card .dish-tag { font-size: 11px; margin-left: 5px; padding: 1px 6px; border-radius: 5px; }
+  .dish-card .hit { min-width: 40px; min-height: 30px; }
+  .dish-card .hit::after { top: -6px; bottom: -6px; }
+  .dish-card .dish-acts { gap: 6px; margin-top: 6px; }
+  .dish-card .vote-bar.sm .vote-seg { font-size: 12px; padding: 0 10px; gap: 4px; }
   .dish-card .vote-bar.sm .vote-ico { width: 14px; height: 14px; }
   .dish-card .vote-bar.sm .vote-sep { height: 12px; }
-  .dish-card .dish-incart { font-size: 12px; margin-top: 4px; }
+  .dish-card .more-btn { font-size: 15px; }
+  .dish-card .dish-incart { font-size: 12px; margin-left: 8px; }
   .dish-card .dish-note { font-size: 12px; margin: 6px 0 0; padding: 4px 8px; border-radius: 8px; }
-  .dish-card .dish-marks { gap: 6px; margin-top: 6px; }
-  .dish-card .mark-mini { font-size: 12px; padding: 4px 8px; }
   .dish-card .add-btn {
     width: 40px;
     height: 40px;
@@ -286,7 +296,6 @@
 }
 
 @media (max-width: 360px) {
-  .dish-img { width: 148rpx; height: 148rpx; }
+  .dish-img { width: 128rpx; height: 128rpx; }
   .dish-name { font-size: 28rpx; }
-  .mark-mini { padding: 8rpx 12rpx; font-size: 20rpx; }
 }
