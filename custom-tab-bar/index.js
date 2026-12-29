@@ -3,7 +3,7 @@ const store = require('../utils/store');
 Component({
   data: {
     selected: 0,
-    color: '#7C867E',
+    color: '#66706A',
     selectedColor: '#31845D',
     cartCount: 0,
     badgeBounce: false,

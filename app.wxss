@@ -3,7 +3,7 @@
    LeafDark #176342  深绿（价格/强调）
    Canvas   #F6F7F9  页面底色
    Ink      #202720  正文
-   Muted    #7C867E  辅助文字
+   Muted    #66706A  辅助文字
    Line     #E6E8EB  分隔线
 ================================================================= */
 
@@ -11,7 +11,7 @@ page {
   --bg-page: #F6F7F9;
   --bg-card: #ffffff;
   --text-primary: #202720;
-  --text-secondary: #7C867E;
+  --text-secondary: #66706A;
   --border-subtle: #E6E8EB;
   --accent: #31845D;
   --accent-dark: #176342;

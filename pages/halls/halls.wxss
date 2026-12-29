@@ -49,7 +49,7 @@ page {
   flex: 1;
   min-width: 0;
   font-size: 27rpx;
-  color: #A8B0A8;
+  color: #6B756E;
 }
 
 .quick-filters {
@@ -93,7 +93,7 @@ page {
 
 .rnd-label {
   font-size: 22rpx;
-  color: #7C867E;
+  color: #66706A;
   margin-bottom: 8rpx;
 }
 
@@ -220,7 +220,7 @@ page {
   text-align: center;
   border-radius: 50%;
   background: #F0F3EF;
-  color: #7C867E;
+  color: #66706A;
   font-size: 26rpx;
   font-weight: 700;
   margin-right: 20rpx;
@@ -255,7 +255,7 @@ page {
 
 .rank-where {
   font-size: 22rpx;
-  color: #7C867E;
+  color: #66706A;
   margin-top: 6rpx;
 }
 
@@ -268,7 +268,7 @@ page {
 }
 
 .rank-down {
-  color: #A8B0A8;
+  color: #6B756E;
   font-weight: 400;
 }
 
@@ -403,7 +403,7 @@ page {
 
 .dice-result-meta {
   font-size: 27rpx;
-  color: #7C867E;
+  color: #66706A;
   margin-top: 14rpx;
 }
 
@@ -426,7 +426,7 @@ page {
 
 .greet-sub {
   font-size: 26rpx;
-  color: #7C867E;
+  color: #66706A;
   margin-top: 8rpx;
 }
 
@@ -479,7 +479,7 @@ page {
 
 .side-name {
   font-size: 24rpx;
-  color: #7C867E;
+  color: #66706A;
   line-height: 1.35;
 }
 
@@ -564,7 +564,7 @@ page {
 
 .shop-desc {
   font-size: 22rpx;
-  color: #7C867E;
+  color: #66706A;
   margin-top: 10rpx;
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -649,7 +649,7 @@ page {
 .floor-note {
   flex-basis: 100%;
   font-size: 22rpx;
-  color: #A8B0A8;
+  color: #6B756E;
   padding: 0 4rpx;
 }
 

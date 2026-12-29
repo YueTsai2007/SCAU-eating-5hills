@@ -90,7 +90,7 @@
 
 .shop-desc {
   font-size: 22rpx;
-  color: var(--text-secondary, #7C867E);
+  color: var(--text-secondary, #66706A);
   margin-top: 10rpx;
   display: -webkit-box;
   -webkit-box-orient: vertical;
