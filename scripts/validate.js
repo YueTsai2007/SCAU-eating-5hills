@@ -351,6 +351,60 @@ function bench(fn, n) {
   return Number(t1 - t0) / 1e6 / n;
 }
 
+function testStatsHelpers() {
+  const stats = require('../utils/stats');
+  const now = new Date(2026, 11, 29); // 周二
+  const empty = stats.buildStatsView([], { range: 'month', year: 2026, month: 12, now });
+  assert(empty.empty && !empty.hasAny, 'empty logs produce empty stats');
+  assertEqual(empty.kpis.times, 0, 'empty times is 0');
+  assertEqual(empty.kpis.spendText, '¥0.00', 'empty spend stays formatted');
+  assertEqual(empty.kpis.avgMealText, '—', 'empty average is not NaN');
+  assertEqual(empty.halls.length, 0, 'empty halls');
+  assertEqual(empty.dishes.length, 0, 'empty dishes');
+
+  const one = stats.buildStatsView([{
+    id: 1, date: '2026-12-29', ts: 1, name: '猪脚饭', shopName: '烧腊', hallName: '荷园', priceCents: 1800, rating: 5
+  }], { range: 'month', year: 2026, month: 12, now });
+  assert(!one.empty && one.hasAny, 'single record is not empty');
+  assertEqual(one.kpis.times, 1, 'single record count');
+  assertEqual(one.kpis.spendText, '¥18.00', 'single record spend');
+  assertEqual(one.kpis.avgMealText, '¥18.00', 'single record average meal');
+  assertEqual(one.kpis.topHall, '荷园', 'single record top hall');
+  assertEqual(one.halls[0].pct, 100, 'single hall is 100 percent');
+  assertEqual(one.dishes[0].name, '猪脚饭', 'single record top dish');
+  assertEqual(one.days.length, 1, 'single record keeps day group');
+
+  const logs = [
+    { id: 1, date: '2026-12-29', ts: 3, name: '猪脚饭', shopName: '烧腊', hallName: '荷园', priceCents: 1800, rating: 5 },
+    { id: 2, date: '2026-12-28', ts: 2, name: '猪脚饭', shopName: '烧腊', hallName: '荷园', priceCents: 1800, rating: 0 },
+    { id: 3, date: '2026-12-22', ts: 1, name: '牛肉面', shopName: '汤粉', hallName: '西园', priceCents: 1600, rating: 4 },
+    { id: 4, date: '2026-11-30', ts: 0, name: '云吞面', shopName: '云吞', hallName: '芷园', priceCents: 1400, rating: 3 }
+  ];
+  const week = stats.buildStatsView(logs, { range: 'week', now });
+  assertEqual(week.kpis.times, 2, 'week range keeps only current week');
+  assertEqual(week.kpis.spendText, '¥36.00', 'week spend sums current week');
+  assert(week.kpis.hint.indexOf('上周') >= 0, 'week hint compares previous week');
+  assertEqual(week.trend.length, 7, 'week trend has 7 daily bars');
+  assert(week.trend.some((b) => b.peak), 'week trend highlights peak day');
+
+  const month = stats.buildStatsView(logs, { range: 'month', year: 2026, month: 12, now });
+  assertEqual(month.kpis.times, 3, 'month range excludes previous month');
+  assertEqual(month.halls.length, 2, 'month hall distribution has two canteens');
+  const hallPct = month.halls.reduce((s, h) => s + h.pct, 0);
+  assert(Math.abs(hallPct - 100) < 0.2, 'hall spend percentages add up to 100');
+  assertEqual(month.kpis.topHall, '荷园', 'most visited hall is 荷园');
+  assertEqual(month.shops[0].name, '烧腊', 'top shop ranks by visit count');
+  assertEqual(month.dishes[0].count, 2, 'top dish counts repeats');
+  assert(month.kpis.hint.indexOf('上月') >= 0, 'month hint compares previous month');
+  assertEqual(month.trend.length, 31, 'December trend has 31 day bars');
+
+  const all = stats.buildStatsView(logs, { range: 'all', now });
+  assertEqual(all.kpis.times, 4, 'all range keeps every record');
+  assertEqual(all.kpis.spendText, '¥66.00', 'all range spend');
+  assert(all.trend.length >= 2, 'all range builds monthly trend');
+  assertEqual(all.days.length, 4, 'all range keeps every day group');
+}
+
 function testPerf(seed) {
   resetStorage();
   const store = reload('../utils/store');
@@ -583,7 +637,7 @@ async function testCloudFunction() {
 
 function testMiniProgramSources() {
   const files = [
-    'utils/store.js', 'utils/likes.js', 'utils/search.js', 'utils/motion.js',
+    'utils/store.js', 'utils/likes.js', 'utils/search.js', 'utils/motion.js', 'utils/stats.js',
     'pages/search/search.js', 'pages/shop/shop.js', 'pages/halls/halls.js',
     'pages/cart/cart.js', 'pages/profile/profile.js', 'app.js'
   ];
@@ -631,6 +685,12 @@ function testMiniProgramSources() {
   const hallsJs = fs.readFileSync(path.join(root, 'pages/halls/halls.js'), 'utf8');
   assert(/hapticLight/.test(shopJs) && /hapticLight/.test(cartJs) && /hapticLight/.test(hallsJs), 'key actions trigger light haptic');
   assert(/searching/.test(searchSrc) && /loadingMore/.test(searchSrc), 'search exposes loading and load-more states');
+  const statsWxml = fs.readFileSync(path.join(root, 'pages/stats/stats.wxml'), 'utf8');
+  assert(/本周/.test(statsWxml) && /本月/.test(statsWxml) && /全部/.test(statsWxml), 'stats page has week/month/all switcher');
+  assert(/花费趋势/.test(statsWxml) && /食堂分布/.test(statsWxml), 'stats page has trend and hall distribution');
+  assert(/常吃菜品/.test(statsWxml) && /常去店铺/.test(statsWxml), 'stats page has dish and shop rankings');
+  const statsWxss = fs.readFileSync(path.join(root, 'pages/stats/stats.wxss'), 'utf8');
+  assert(/tabular-nums/.test(statsWxss), 'stats numbers use tabular figures');
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
   assert(/每人每天一票/.test(readme), 'README describes daily voting');
   assert(!/一人一票/.test(readme), 'README no longer says one vote forever');
@@ -644,6 +704,7 @@ async function main() {
   testIndexes(seed);
   testSearch(seed);
   testSearchPagination(seed);
+  testStatsHelpers();
   testPerf(seed);
   await testLikes();
   await testCloudFunction();

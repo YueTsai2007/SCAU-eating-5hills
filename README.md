@@ -40,6 +40,7 @@
 │   ├── store.js    本地数据层（内置菜单驻留内存，本机只存清单/自定义增量）
 │   ├── likes.js    点赞/点踩客户端
 │   ├── search.js   菜品搜索
+│   ├── stats.js    饮食统计聚合（时段筛选、趋势、分布、排行）
 │   ├── food-image.js / shop-image.js  分类默认图
 │   ├── sync.js     云同步（保留备用，纯本地版不会触发）
 │   ├── api.js      云端 API 客户端（保留备用）
