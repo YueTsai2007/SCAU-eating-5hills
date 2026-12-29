@@ -549,6 +549,70 @@ page {
   height: calc(150rpx + env(safe-area-inset-bottom));
 }
 
+.bento-mid,
+.bento-bottom,
+.bento-ranks {
+  display: block;
+}
+
+.bar-col.active .bar-fill {
+  background: #176342;
+}
+
+@media (min-width: 600px) {
+  .stats-page { max-width: 1120px; margin: 0 auto; width: 100%; }
+  .header { padding: 14px 18px; }
+  .h-title { font-size: 18px; }
+  .h-sub { font-size: 12px; }
+  .logo-box { width: 44px; height: 44px; font-size: 22px; }
+  .list { padding: 12px 18px 0; }
+  .kpi-num { font-size: 22px; }
+  .kpi-label { font-size: 12px; }
+  .panel, .budget-card, .insight-card, .kpi-card { border-radius: 14px; }
+  .bar-col { min-width: 28px; }
+  .bars { height: 140px; }
+}
+
+@media (min-width: 680px) {
+  .stats-bento .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    margin: 12px 0 0;
+  }
+  .stats-bento .kpi-card {
+    width: auto;
+    margin: 0 6px;
+  }
+  .stats-bento .bento-mid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-top: 12px;
+  }
+  .stats-bento .bento-mid .budget-card,
+  .stats-bento .bento-mid .panel {
+    margin-top: 0;
+  }
+  .stats-bento .bento-bottom {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-top: 12px;
+  }
+  .stats-bento .bento-bottom .panel {
+    margin-top: 0;
+  }
+}
+
+@media (max-width: 360px) {
+  .kpi-card { padding: 16rpx 18rpx; }
+  .kpi-num { font-size: 34rpx; }
+  .kpi-label { font-size: 20rpx; }
+  .budget-meta, .budget-daily { font-size: 22rpx; }
+  .dist-meta { font-size: 20rpx; }
+  .bar-val { font-size: 14rpx; }
+}
+
 .muted {
   color: #7C867E;
   font-weight: 400;

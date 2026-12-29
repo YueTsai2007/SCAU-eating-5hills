@@ -64,6 +64,7 @@
 │   ├── filters.js  价格、快捷标签与条件随机
 │   ├── share.js    约饭分享标题与深链
 │   ├── feedback.js 菜单纠错上报客户端
+│   ├── layout.js   断点、胶囊避让、玻璃降级与窗口尺寸
 │   ├── menuSync.js 云端菜单版本检查与热更新
 │   ├── menuSchema.js 菜单数据包校验
 │   ├── food-image.js / shop-image.js  分类默认图

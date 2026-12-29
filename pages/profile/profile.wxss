@@ -132,3 +132,23 @@
   height: 44rpx;
   flex-shrink: 0;
 }
+
+@media (min-width: 600px) {
+  .page {
+    max-width: 880px;
+    margin: 0 auto;
+    padding: 16px 20px calc(88px + env(safe-area-inset-bottom));
+  }
+  .avatar { width: 52px; height: 52px; font-size: 24px; border-radius: 14px; }
+  .email { font-size: 17px; }
+  .section-title { font-size: 16px; }
+  .mark-name { font-size: 15px; }
+  .author-title { font-size: 16px; }
+  .author-btn { font-size: 15px; padding: 12px 0; }
+  .author-ico { width: 22px; height: 22px; }
+}
+
+@media (max-width: 360px) {
+  .page { padding-left: 16rpx; padding-right: 16rpx; }
+  .author-btns { gap: 12rpx; }
+}

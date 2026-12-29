@@ -7,6 +7,7 @@ Component({
     selectedColor: '#31845D',
     cartCount: 0,
     badgeBounce: false,
+    noGlass: false,
     list: [
       { pagePath: '/pages/halls/halls', text: '食堂', icon: '🌿' },
       { pagePath: '/pages/cart/cart', text: '清单', icon: '🧾' },
@@ -17,12 +18,14 @@ Component({
 
   lifetimes: {
     attached() {
+      this.syncGlass();
       this.syncCart();
     }
   },
 
   pageLifetimes: {
     show() {
+      this.syncGlass();
       this.syncCart();
     }
   },
@@ -34,6 +37,15 @@ Component({
       } catch (e) {
         return 0;
       }
+    },
+
+    syncGlass() {
+      let noGlass = false;
+      try {
+        const app = getApp();
+        noGlass = !!(app && app.globalData && app.globalData.noGlass);
+      } catch (e) { /* 启动早期忽略 */ }
+      if (noGlass !== this.data.noGlass) this.setData({ noGlass });
     },
 
     syncCart() {

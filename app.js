@@ -4,13 +4,16 @@ const store = require('./utils/store');
 const config = require('./config');
 const likes = require('./utils/likes');
 const menuSync = require('./utils/menuSync');
+const layout = require('./utils/layout');
 
 App({
   globalData: {
     status: '仅保存在本机',
     conflict: false,
     account: null,
-    cartBumpAt: 0
+    cartBumpAt: 0,
+    noGlass: false,
+    layoutBp: 'phone'
   },
 
   bumpCartBadge() {
@@ -25,6 +28,16 @@ App({
     if (wx.cloud) {
       wx.cloud.init({ env: config.CLOUD_ENV, traceUser: true });
     }
+    const metrics = layout.getNavMetrics();
+    this.globalData.layoutBp = metrics.breakpoint;
+    layout.detectGlassDowngrade((noGlass) => {
+      this.globalData.noGlass = !!noGlass;
+      this.notify();
+    });
+    layout.onWindowResize(() => {
+      this.globalData.layoutBp = layout.getNavMetrics().breakpoint;
+      this.notify();
+    });
     store.init();
     menuSync.checkInBackground();
     /* 空闲时再预热搜索小写索引，避免拖慢冷启动 */

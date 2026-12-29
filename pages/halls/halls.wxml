@@ -1,4 +1,5 @@
-<view class="home">
+<page-meta page-style="{{rank.show || rnd.show || pending ? 'overflow: hidden;' : ''}}"></page-meta>
+<view class="home {{noGlass ? 'no-glass' : ''}} {{layoutWide ? 'layout-wide' : ''}} {{layoutBp ? 'bp-' + layoutBp : ''}} {{rank.show || rnd.show || pending ? 'page-locked' : ''}}">
   <view class="search-bar glass-fallback {{scrolled ? 'glass-surface' : ''}}" hover-class="press-hover" hover-stay-time="70" bindtap="goSearch">
     <text class="search-ico">🔍</text>
     <text class="search-ph-txt">想吃啥？搜菜名，比如 猪脚饭</text>
@@ -24,6 +25,18 @@
       </view>
     </view>
   </view>
+
+  <scroll-view class="hall-chips" scroll-x enhanced show-scrollbar="{{false}}">
+    <view
+      wx:for="{{halls}}"
+      wx:key="id"
+      class="hall-chip {{item.id === hallId ? 'on' : ''}}"
+      hover-class="press-hover"
+      hover-stay-time="70"
+      data-id="{{item.id}}"
+      bindtap="selectHall"
+    >{{item.name}}</view>
+  </scroll-view>
 
   <view class="body">
     <scroll-view class="side" scroll-y enhanced show-scrollbar="{{false}}">
@@ -63,6 +76,7 @@
       </view>
 
       <scroll-view class="main-list" scroll-y enhanced show-scrollbar="{{false}}" bindscroll="onListScroll" bindtouchend="onListTouchEnd" bindscrolltoupper="onListTop" upper-threshold="120" scroll-top="{{listTop}}">
+      <view class="shop-grid">
       <shop-card
         wx:for="{{shops}}"
         wx:key="id"
@@ -72,6 +86,7 @@
         bind:open="openShop"
         bind:delete="askDelete"
       />
+      </view>
 
       <view wx:if="{{!shops.length}}" class="empty-card">
         <view class="empty-emoji">🥬</view>
@@ -85,7 +100,7 @@
     </view>
   </view>
 
-  <bottom-sheet show="{{rank.show}}" leaving="{{rank.leaving}}" bind:close="closeRank">
+  <bottom-sheet show="{{rank.show}}" leaving="{{rank.leaving}}" no-glass="{{noGlass}}" bind:close="closeRank">
     <view class="dice-close" hover-class="press-hover" hover-stay-time="70" bindtap="closeRank">✕</view>
     <view class="modal-title">🏆 店铺排行榜</view>
     <view class="rank-tabs">
@@ -111,7 +126,7 @@
     </view>
   </bottom-sheet>
 
-  <bottom-sheet show="{{rnd.show}}" leaving="{{rnd.leaving}}" bind:close="closeRandom">
+  <bottom-sheet show="{{rnd.show}}" leaving="{{rnd.leaving}}" no-glass="{{noGlass}}" bind:close="closeRandom">
     <view class="dice-close" hover-class="press-hover" hover-stay-time="70" bindtap="closeRandom">✕</view>
     <block wx:if="{{rnd.step === 'pick'}}">
       <view class="modal-title">今天吃什么？🎲</view>
@@ -167,7 +182,7 @@
     </block>
   </bottom-sheet>
 
-  <bottom-sheet show="{{pending ? true : false}}" leaving="{{pendingLeaving}}" bind:close="cancelDelete">
+  <bottom-sheet show="{{pending ? true : false}}" leaving="{{pendingLeaving}}" no-glass="{{noGlass}}" bind:close="cancelDelete">
     <view class="modal-title">删除“{{pending.name}}”？</view>
     <view class="muted">店铺及其菜单会从本机移除。</view>
     <view class="row" style="margin-top: 32rpx; justify-content: flex-end;">

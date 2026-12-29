@@ -7,11 +7,17 @@ var locked = false
 function touchstart(e, ins) {
   var t = e.touches[0]
   if (!t) return
+  var ds = e.instance.getDataset()
+  var ww = ds.ww ? ds.ww * 1 : 375
   startX = t.clientX
   startY = t.clientY
   lastX = startX
   axis = ''
   locked = false
+  if (startX <= 24 || startX >= ww - 24) {
+    locked = true
+    axis = 'edge'
+  }
 }
 
 function touchmove(e, ins) {

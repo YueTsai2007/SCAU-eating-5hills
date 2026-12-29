@@ -17,11 +17,27 @@ page {
   margin: 20rpx 30rpx 0;
   padding: 0 24rpx;
   min-height: 76rpx;
-  background: rgba(255, 255, 255, 0.96);
+  background: var(--glass-bg, rgba(255, 255, 255, 0.96));
   border-radius: 999rpx;
   border: 1rpx solid var(--border-subtle, #E6E8EB);
   flex-shrink: 0;
   transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .search-bar.glass-surface {
+    background: var(--glass-bg-blur, rgba(255, 255, 255, 0.76));
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    backdrop-filter: blur(18px) saturate(160%);
+    border: 1rpx solid rgba(255, 255, 255, 0.85);
+    box-shadow: inset 0 1rpx 0 rgba(255, 255, 255, 0.9), 0 8rpx 28rpx rgba(15, 23, 42, 0.08);
+  }
+}
+
+.no-glass .search-bar.glass-surface {
+  background: var(--glass-bg, rgba(255, 255, 255, 0.96));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 .search-ico {
@@ -640,4 +656,84 @@ page {
   padding: 2rpx 12rpx;
   margin-left: 10rpx;
   vertical-align: middle;
+}
+
+.hall-chips {
+  display: none;
+}
+
+.shop-grid {
+  display: block;
+}
+
+@media (min-width: 600px) {
+  .home {
+    max-width: 1120px;
+    margin: 0 auto;
+    width: 100%;
+  }
+  .search-bar {
+    margin: 12px 20px 0;
+    min-height: 40px;
+    padding: 0 14px;
+  }
+  .search-ico { font-size: 15px; }
+  .search-ph-txt { font-size: 14px; }
+  .quick-filters { margin: 8px 20px 0; }
+  .quick-chip { padding: 6px 12px; min-height: 32px; font-size: 12px; }
+  .greet { padding: 12px 20px 6px; }
+  .greet-title { font-size: 24px; }
+  .greet-sub { font-size: 13px; }
+  .dice-txt { font-size: 13px; }
+  .hall-chips {
+    display: block;
+    white-space: nowrap;
+    margin: 8px 20px 0;
+    flex-shrink: 0;
+  }
+  .hall-chip {
+    display: inline-flex;
+    align-items: center;
+    margin-right: 8px;
+    padding: 6px 14px;
+    min-height: 32px;
+    border-radius: 999px;
+    background: #F0F3EF;
+    color: #5A635D;
+    font-size: 13px;
+  }
+  .hall-chip.on {
+    background: #E8F3EC;
+    color: #176342;
+    font-weight: 600;
+  }
+  .side { display: none; }
+  .main-col {
+    left: 0;
+    width: 100%;
+    padding: 10px 20px 0;
+  }
+  .hall-name { font-size: 20px; }
+  .shop-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  .shop-grid .shop-card { margin-bottom: 0; }
+  .rank-txt { font-size: 13px; }
+}
+
+@media (min-width: 900px) {
+  .shop-grid {
+    grid-template-columns: 1fr 1fr 1fr;
+  }
+}
+
+@media (max-width: 360px) {
+  .search-bar { margin-left: 16rpx; margin-right: 16rpx; }
+  .greet-title { font-size: 40rpx; }
+  .greet-row { flex-wrap: wrap; gap: 12rpx; }
+  .side { width: 168rpx; }
+  .main-col { left: 168rpx; width: calc(100% - 168rpx); padding-right: 16rpx; }
+  .dice-txt { font-size: 22rpx; }
 }

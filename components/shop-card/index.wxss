@@ -116,6 +116,34 @@
   justify-content: center;
 }
 
+@media (min-width: 600px) {
+  .shop-card {
+    border-radius: 18px;
+    padding: 12px;
+    margin-bottom: 10px;
+  }
+  .thumb-wrap, .thumb {
+    width: 72px;
+    height: 72px;
+    border-radius: 14px;
+  }
+  .shop-ph-txt { font-size: 20px; }
+  .shop-name { font-size: 15px; }
+  .shop-desc, .shop-meta { font-size: 12px; }
+  .floor-badge { font-size: 11px; }
+  .info { margin: 0 10px 0 12px; }
+}
+
+@media (min-width: 900px) {
+  .shop-card { padding: 14px; }
+}
+
+@media (max-width: 360px) {
+  .shop-card { padding: 18rpx; }
+  .thumb-wrap, .thumb { width: 120rpx; height: 120rpx; }
+  .shop-name { font-size: 28rpx; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .shop-card,
   .thumb,

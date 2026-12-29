@@ -7,7 +7,7 @@
   <view class="thumb-wrap">
     <view class="thumb-skel {{loaded || !shop.image ? 'hide' : ''}}"></view>
     <image
-      wx:if="{{shop.image}}"
+      wx:if="{{shop.image && !imgFailed}}"
       class="menu-img thumb {{loaded ? 'in' : ''}}"
       src="{{shop.image}}"
       mode="aspectFill"

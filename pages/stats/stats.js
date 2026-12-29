@@ -1,6 +1,7 @@
 const store = require('../../utils/store');
 const statsUtil = require('../../utils/stats');
 const tween = require('../../utils/tween');
+const layout = require('../../utils/layout');
 
 Page({
   data: {
@@ -24,14 +25,62 @@ Page({
     kpiSpendText: '¥0.00',
     kpiTimes: 0,
     kpiAvgText: '—',
-    kpiDailyText: '—'
+    kpiDailyText: '—',
+    statsBento: false,
+    layoutBp: 'phone',
+    noGlass: false,
+    keyboardHeight: 0,
+    trendActiveKey: ''
+  },
+
+  applyLayout() {
+    const data = layout.pageLayoutData();
+    this.setData({
+      statsBento: data.statsBento,
+      layoutBp: data.layoutBp,
+      noGlass: data.noGlass
+    });
+  },
+
+  onSheetKeyboard(e) {
+    const height = (e.detail && e.detail.height) || 0;
+    if (height !== this.data.keyboardHeight) this.setData({ keyboardHeight: height });
+  },
+
+  applyTrendLabels(trend, activeKey) {
+    return layout.thinTrendLabels(trend || [], {
+      todayKey: layout.todayKey(new Date()),
+      activeKey: activeKey || this.data.trendActiveKey || ''
+    });
+  },
+
+  tapTrendBar(e) {
+    const key = e.currentTarget.dataset.key || '';
+    const next = key === this.data.trendActiveKey ? '' : key;
+    this.setData({
+      trendActiveKey: next,
+      trend: this.applyTrendLabels(this.data.trend, next)
+    });
   },
 
   onShareAppMessage() {
     return { title: '华农食堂 · 饮食小账本', path: '/pages/stats/stats' };
   },
 
+  onLoad() {
+    this.applyLayout();
+    this._layoutOff = layout.onWindowResize(() => this.applyLayout());
+  },
+
+  onUnload() {
+    if (this._layoutOff) {
+      this._layoutOff();
+      this._layoutOff = null;
+    }
+  },
+
   onShow() {
+    this.applyLayout();
     if (typeof this.getTabBar === 'function' && this.getTabBar()) {
       const bar = this.getTabBar();
       if (bar.data.selected !== 2) bar.setData({ selected: 2 });
@@ -91,7 +140,7 @@ Page({
       periodLabel: view.periodLabel,
       canNextMonth: view.canNextMonth,
       kpis: view.kpis,
-      trend: view.trend,
+      trend: this.applyTrendLabels(view.trend, this.data.trendActiveKey),
       halls: view.halls,
       shops: view.shops,
       dishes: view.dishes,
@@ -147,7 +196,7 @@ Page({
   },
 
   closeBudget() {
-    this.setData({ showBudget: false });
+    this.setData({ showBudget: false, keyboardHeight: 0 });
   },
 
   setRange(e) {
@@ -218,7 +267,7 @@ Page({
     if (this.data.range === 'week') prefs.budget.weekCents = cents;
     else prefs.budget.monthCents = cents;
     store.savePrefs(prefs);
-    this.setData({ showBudget: false });
+    this.setData({ showBudget: false, keyboardHeight: 0 });
     this.refresh(true);
   },
 

@@ -5,7 +5,7 @@
   id="dish{{id}}"
   bindtap="onOpen"
 >
-  <image wx:if="{{image}}" class="menu-img dish-img" src="{{image}}" mode="aspectFill" lazy-load />
+  <image wx:if="{{image && !imgFailed}}" class="menu-img dish-img" src="{{image}}" mode="aspectFill" lazy-load binderror="onImageError" />
   <view wx:else class="menu-img dish-img dish-ph">
     <text class="dish-ph-txt">{{category || '菜'}}</text>
   </view>

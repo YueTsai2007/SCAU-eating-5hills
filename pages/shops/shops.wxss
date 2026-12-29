@@ -35,6 +35,24 @@
   font-size: 60rpx;
 }
 
+@media (min-width: 600px) {
+  .page { max-width: 1120px; margin: 0 auto; padding: 16px; }
+  .hall-name { font-size: 20px; }
+}
+
+@media (min-width: 600px) {
+  .page {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  .main-head { grid-column: 1 / -1; }
+}
+
+@media (min-width: 900px) {
+  .page { grid-template-columns: 1fr 1fr 1fr; }
+}
+
 .info {
   margin: 0 20rpx 0 22rpx;
 }

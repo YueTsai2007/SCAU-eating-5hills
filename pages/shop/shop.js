@@ -9,6 +9,7 @@ const motion = require('../../utils/motion');
 const prefsUtil = require('../../utils/prefs');
 const share = require('../../utils/share');
 const feedback = require('../../utils/feedback');
+const layout = require('../../utils/layout');
 
 const TAIL_RE = /(加料|小料|配菜|加购|佐料|蘸料|饮料|饮品)/;
 
@@ -90,7 +91,27 @@ Page({
     feedbackForm: { type: '价格有误/涨价', dishId: 0, dishName: '', priceYuan: '', detail: '' },
     feedbackDishes: [],
     shopMissing: false,
-    feedbackSubmitting: false
+    feedbackSubmitting: false,
+    statusBarHeight: 20,
+    navPadRight: 96,
+    noGlass: false,
+    shopSplit: false,
+    layoutBp: 'phone',
+    keyboardHeight: 0,
+    shopImageFailed: false
+  },
+
+  applyLayout() {
+    this.setData(layout.pageLayoutData());
+  },
+
+  onSheetKeyboard(e) {
+    const height = (e.detail && e.detail.height) || 0;
+    if (height !== this.data.keyboardHeight) this.setData({ keyboardHeight: height });
+  },
+
+  onShopImageError() {
+    this.setData({ shopImageFailed: true, shopImage: '' });
   },
 
   onShareAppMessage(res) {
@@ -132,12 +153,13 @@ Page({
     /* 点赞数据：target -> {up, down, my}，页面内缓存，投票后本地即时更新 */
     this._likesData = {};
     this._likesLoaded = false;
-    /* 自定义导航：假导航栏需避开状态栏 */
-    const win = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
-    this.setData({ statusBarHeight: win.statusBarHeight || 20 });
+    /* 自定义导航：假导航栏需避开状态栏与右上角胶囊 */
+    this.applyLayout();
+    this._layoutOff = layout.onWindowResize(() => this.applyLayout());
   },
 
   onShow() {
+    this.applyLayout();
     this.refresh();
     this.unsubscribe();
     this._unsub = getApp().subscribe(() => this.refresh(true));
@@ -155,6 +177,10 @@ Page({
   },
   onUnload() {
     this.unsubscribe();
+    if (this._layoutOff) {
+      this._layoutOff();
+      this._layoutOff = null;
+    }
     this.stopScroll();
     if (this._spy) { this._spy.disconnect(); this._spy = null; }
     likes.flushNow();
@@ -231,6 +257,7 @@ Page({
     this.setData({
       shopDescription: shop ? shop.description : '',
       shopImage: shop ? store.localImage('shops', shop.id) : '',
+      shopImageFailed: false,
       notice: shop ? (shop.notice || '') : '',
       noticeLong: !!(shop && shop.notice && shop.notice.length > 22),
       noticeExpanded: false,
@@ -504,7 +531,7 @@ Page({
   closeModal() {
     if (!this.data.modal || this.data.modalLeaving) return;
     motion.playExit(this, 'modalLeaving', '_modalExitTimer', () => {
-      this.setData({ modal: null, modalLeaving: false });
+      this.setData({ modal: null, modalLeaving: false, keyboardHeight: 0 });
     });
   },
 
@@ -608,7 +635,7 @@ Page({
   closeForm() {
     if (!this.data.showForm || this.data.formLeaving) return;
     motion.playExit(this, 'formLeaving', '_formExitTimer', () => {
-      this.setData({ showForm: false, formLeaving: false });
+      this.setData({ showForm: false, formLeaving: false, keyboardHeight: 0 });
     });
   },
 
@@ -687,12 +714,12 @@ Page({
     if (!t) return;
     store.savePrefs(prefsUtil.setNote(store.getPrefs(), t.kind, t.id, this.data.noteDraft));
     const note = prefsUtil.noteOf(store.getPrefs(), t.kind, t.id);
-    this.setData({ noteTarget: null, noteDraft: '', shopNote: t.kind === 'shops' ? note : this.data.shopNote });
+    this.setData({ noteTarget: null, noteDraft: '', keyboardHeight: 0, shopNote: t.kind === 'shops' ? note : this.data.shopNote });
     if (t.kind === 'dishes') this.patchDishRow(t.id, { note: note });
   },
 
   closeNote() {
-    this.setData({ noteTarget: null, noteDraft: '' });
+    this.setData({ noteTarget: null, noteDraft: '', keyboardHeight: 0 });
   },
 
   openFeedback() {
@@ -712,7 +739,7 @@ Page({
   closeFeedback() {
     if (!this.data.showFeedback || this.data.feedbackLeaving) return;
     motion.playExit(this, 'feedbackLeaving', '_feedbackExitTimer', () => {
-      this.setData({ showFeedback: false, feedbackLeaving: false });
+      this.setData({ showFeedback: false, feedbackLeaving: false, keyboardHeight: 0 });
     });
   },
 

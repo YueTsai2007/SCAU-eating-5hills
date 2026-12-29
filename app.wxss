@@ -373,6 +373,77 @@ page {
   }
 }
 
+.no-glass .glass-surface,
+.no-glass.glass-surface,
+page.no-glass .glass-surface {
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.page-locked {
+  overflow: hidden;
+  height: 100%;
+}
+
+/* 宽屏锚定 px，避免 rpx 随视口放大 */
+@media (min-width: 600px) {
+  page {
+    font-size: 15px;
+  }
+  .muted { font-size: 13px; }
+  .card { border-radius: 18px; padding: 16px; }
+  .btn {
+    border-radius: 16px;
+    font-size: 16px;
+    padding: 12px 18px;
+    min-height: 44px;
+  }
+  .btn-sm {
+    padding: 8px 14px;
+    font-size: 13px;
+    border-radius: 12px;
+    min-height: 36px;
+  }
+  .input, .textarea {
+    border-radius: 14px;
+    padding: 10px 14px;
+    font-size: 15px;
+    margin-bottom: 12px;
+  }
+  .chip {
+    padding: 8px 14px;
+    min-height: 34px;
+    border-radius: 20px;
+    font-size: 13px;
+    margin-right: 8px;
+  }
+  .tag { font-size: 12px; padding: 3px 10px; }
+  .empty-emoji { font-size: 36px; }
+  .empty-title { font-size: 16px; }
+  .empty-sub { font-size: 13px; }
+  .stepper-btn { width: 40px; height: 40px; min-height: 40px; font-size: 18px; }
+  .stepper-num { min-width: 32px; font-size: 15px; }
+  .thumb { width: 72px; height: 72px; border-radius: 14px; }
+  .price-yen, .price-dec, .price-suffix { font-size: 12px; }
+  .price-int { font-size: 17px; }
+  .hit-target { min-width: 40px; min-height: 40px; }
+}
+
+@media (min-width: 900px) {
+  page { font-size: 15px; }
+  .card { padding: 18px; }
+  .btn { min-height: 44px; }
+}
+
+@media (max-width: 360px) {
+  page { font-size: 26rpx; }
+  .chip { padding: 10rpx 20rpx; font-size: 22rpx; margin-right: 10rpx; }
+  .btn { font-size: 28rpx; padding: 18rpx 24rpx; }
+  .price-int { font-size: 28rpx; }
+  .empty-card { padding: 32rpx 28rpx; }
+}
+
 @keyframes maskIn {
   from { opacity: 0; }
   to { opacity: 1; }

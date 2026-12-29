@@ -3,6 +3,7 @@
  * 走云函数 feedback，身份由云端 OPENID 识别。
  */
 const config = require('../config');
+const layout = require('./layout');
 
 const TYPES = ['价格有误/涨价', '菜品上新', '菜品下架', '档口倒闭/搬迁', '其他信息纠错'];
 const DETAIL_MAX = 200;
@@ -61,11 +62,14 @@ function callCloud(data) {
   if (typeof wx === 'undefined' || !wx.cloud) {
     return Promise.reject({ errMsg: '当前环境未开通云开发，上报暂不可用' });
   }
-  return wx.cloud.callFunction({ name: 'feedback', data }).then((res) => {
-    const r = res && res.result;
-    if (!r || !r.ok) throw { errMsg: (r && r.error) || '云函数返回异常' };
-    return r;
-  });
+  return layout.withTimeout(
+    wx.cloud.callFunction({ name: 'feedback', data }).then((res) => {
+      const r = res && res.result;
+      if (!r || !r.ok) throw { errMsg: (r && r.error) || '云函数返回异常' };
+      return r;
+    }),
+    layout.CLOUD_TIMEOUT_MS
+  );
 }
 
 function submit(payload) {

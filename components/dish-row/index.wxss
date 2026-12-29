@@ -227,6 +227,22 @@
   100% { transform: scale(1); }
 }
 
+@media (min-width: 600px) {
+  .dish-card { border-radius: 16px; padding: 12px; margin-bottom: 10px; }
+  .dish-img { width: 84px; height: 84px; border-radius: 14px; }
+  .dish-name { font-size: 15px; }
+  .dish-desc, .dish-incart, .dish-note, .mark-mini { font-size: 12px; }
+  .price-int { font-size: 17px; }
+  .add-btn { width: 40px; height: 40px; min-height: 40px; font-size: 22px; }
+  .vote-seg { font-size: 12px; min-height: 32px; padding: 4px 10px; }
+}
+
+@media (max-width: 360px) {
+  .dish-img { width: 148rpx; height: 148rpx; }
+  .dish-name { font-size: 28rpx; }
+  .mark-mini { padding: 8rpx 12rpx; font-size: 20rpx; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .dish-card,
   .dish-card.just-added,

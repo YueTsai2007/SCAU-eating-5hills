@@ -25,6 +25,7 @@ Component({
     note: '',
     price: { market: true, yen: '', int: '时价', dec: '', suffix: '' },
     nameSegs: [],
+    imgFailed: false,
     _rev: 0
   },
 
@@ -48,8 +49,13 @@ Component({
         mark: dish.mark || '',
         note: dish.note || '',
         price: format.priceParts(priceText),
-        nameSegs: [{ text: dish.name || '', hit: false, key: 'n0' }]
+        nameSegs: [{ text: dish.name || '', hit: false, key: 'n0' }],
+        imgFailed: false
       });
+    },
+
+    onImageError() {
+      this.setData({ imgFailed: true });
     },
 
     applyLocal(patch) {

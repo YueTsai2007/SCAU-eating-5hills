@@ -1,8 +1,9 @@
 <wxs module="sheet" src="./sheet.wxs"></wxs>
-<view wx:if="{{show}}" class="sheet-root {{leaving ? 'leaving' : ''}} {{aboveTab ? 'above-tab' : ''}}">
-  <view class="sheet-mask" bindtap="onMaskTap"></view>
+<view wx:if="{{show}}" class="sheet-root {{leaving ? 'leaving' : ''}} {{aboveTab ? 'above-tab' : ''}} {{noGlass ? 'no-glass' : ''}}">
+  <view class="sheet-mask" bindtap="onMaskTap" catchtouchmove="noop"></view>
   <view
     class="sheet-panel"
+    style="{{keyboardHeight ? 'margin-bottom:' + keyboardHeight + 'px;' : ''}}"
     data-scroll-top="{{innerScrollTop}}"
     catchtouchstart="{{sheet.touchstart}}"
     catchtouchmove="{{sheet.touchmove}}"

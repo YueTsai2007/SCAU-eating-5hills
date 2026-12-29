@@ -5,6 +5,7 @@
 const config = require('../config');
 const store = require('./store');
 const { validateMenu } = require('./menuSchema');
+const layout = require('./layout');
 
 const SYNC_KEY = 'hc_menu_sync';
 const COOLDOWN_MS = 90 * 60 * 1000;
@@ -22,11 +23,14 @@ function callCloud(data) {
   if (typeof wx === 'undefined' || !wx.cloud) {
     return Promise.reject({ errMsg: '当前环境未开通云开发' });
   }
-  return wx.cloud.callFunction({ name: 'menu', data }).then((res) => {
-    const r = res && res.result;
-    if (!r || !r.ok) throw { errMsg: (r && r.error) || '云函数返回异常' };
-    return r;
-  });
+  return layout.withTimeout(
+    wx.cloud.callFunction({ name: 'menu', data }).then((res) => {
+      const r = res && res.result;
+      if (!r || !r.ok) throw { errMsg: (r && r.error) || '云函数返回异常' };
+      return r;
+    }),
+    layout.CLOUD_TIMEOUT_MS
+  );
 }
 
 function lastCheck() {
