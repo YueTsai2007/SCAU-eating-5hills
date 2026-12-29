@@ -52,6 +52,7 @@
         <view wx:if="{{item.id === hallId}}" class="side-bar"></view>
         <text class="side-name">{{item.name}}</text>
       </view>
+      <view class="side-tail"></view>
     </scroll-view>
 
     <view class="main-col">
@@ -172,7 +173,7 @@
         <view class="dice-result-name">{{rnd.result.name}}</view>
         <view class="dice-result-meta">{{rnd.result.shopName}}<text wx:if="{{rnd.result.where}}"> · {{rnd.result.where}}</text></view>
         <view class="dice-result-price" wx:if="{{rnd.result.priceText}}">{{rnd.result.priceText}}</view>
-        <view class="row" style="margin-top: 32rpx;">
+        <view class="row sheet-actions">
           <button class="btn btn-ghost grow" hover-class="press-hover" hover-stay-time="70" bindtap="spinAgain">🎲 换一个</button>
           <view class="gap"></view>
           <button class="btn btn-primary grow" hover-class="press-hover" hover-stay-time="70" bindtap="goRandomShop">去菜单 ›</button>
@@ -185,7 +186,7 @@
   <bottom-sheet show="{{pending ? true : false}}" leaving="{{pendingLeaving}}" no-glass="{{noGlass}}" bind:close="cancelDelete">
     <view class="modal-title">删除“{{pending.name}}”？</view>
     <view class="muted">店铺及其菜单会从本机移除。</view>
-    <view class="row" style="margin-top: 32rpx; justify-content: flex-end;">
+    <view class="row sheet-actions end">
       <button class="btn btn-ghost btn-sm" hover-class="press-hover" hover-stay-time="70" bindtap="cancelDelete">取消</button>
       <view class="gap"></view>
       <button class="btn btn-sm danger-btn" hover-class="press-hover" hover-stay-time="70" bindtap="confirmDelete">删除</button>
