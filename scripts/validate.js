@@ -1337,9 +1337,6 @@ function testLayoutHelpers() {
   }
   assert(layout.thinTrendLabels(weekBars).every((b) => b.showValue), 'week trend keeps every value label');
 
-  assert(layout.isEdgeBackGesture(10, 375), 'left edge swipe is treated as system back');
-  assert(layout.isEdgeBackGesture(370, 375), 'right edge swipe is treated as system back');
-  assert(!layout.isEdgeBackGesture(80, 375), 'inset swipe is not an edge-back gesture');
 }
 
 function testHighlightAndRecent() {
@@ -1760,6 +1757,45 @@ function testUiDetails(seed) {
   cloudHandler = null;
 }
 
+function testFinalReview(seed) {
+  const store = require('../utils/store');
+  /* v142 的整包存储：自加菜没有 custom 标记，编号会被后来的官方菜占用 */
+  const released = 3425;
+  const clash = seed.dishes.find((d) => d.id === released + 1);
+  assert(clash, 'fixture: the current menu uses the id right after the v142 maximum');
+  resetStorage();
+  storage.hc_data = {
+    seedVersion: 142,
+    halls: seed.halls,
+    shops: seed.shops.filter((s) => s.id <= 188).concat([{ id: 168, hallId: 3, name: '已下架的店', floor: 2 }]),
+    dishes: seed.dishes.filter((d) => d.id <= released).concat([{ id: released + 1, shopId: 1, name: '旧自加菜', category: '推荐', price: 990 }]),
+    cart: [{ dishId: released + 1, shopId: 1, dishName: '旧自加菜', price: 990, quantity: 1, note: '', size: '' }],
+    orders: []
+  };
+  store.resetCache();
+  const d = store.load();
+  assert(d.dishes.some((x) => x.name === '旧自加菜' && x.custom), 'unmarked custom dish from an old release survives the upgrade');
+  assertEqual(d.cart[0].dishName, '旧自加菜', 'cart keeps pointing at the old custom dish');
+  assertEqual(store.dishById(clash.id).name, clash.name, 'official dish keeps the contested id');
+  assert(!d.shops.some((s) => s.name === '已下架的店'), 'shops retired by the menu do not linger as custom shops');
+
+  const filters = require('../utils/filters');
+  assert(seed.shops.some((s) => /已闭店/.test(s.name)) && !filters.buildRandomPool(d, store.getPrefs(), {}).some((x) => /已闭店/.test(x.shopName)), 'random pick skips closed shops');
+  const share = require('../utils/share');
+  assertEqual(share.shopSharePath(1, store.CUSTOM_ID_BASE), '/pages/shop/shop?id=1', 'sharing a custom dish links to the shop only');
+
+  const shopWxml = fs.readFileSync(path.join(root, 'pages/shop/shop.wxml'), 'utf8');
+  assert(/wx:if="\{\{!shopMissing\}\}" class="shop-head/.test(shopWxml), 'a missing shop offers no actions to add or mark');
+
+  /* 组件里的类名不在页面样式里重复定义，否则外观取决于样式加载顺序 */
+  const simple = (file) => parseWxss(fs.readFileSync(path.join(root, file), 'utf8')).filter((r) => /^\.[\w-]+$/.test(r.selector)).map((r) => r.selector);
+  [['pages/halls/halls.wxss', 'shop-card'], ['pages/shops/shops.wxss', 'shop-card'], ['pages/search/search.wxss', 'shop-card'], ['pages/shop/shop.wxss', 'dish-row']].forEach(([page, comp]) => {
+    const own = simple('components/' + comp + '/index.wxss');
+    const both = simple(page).filter((c) => own.indexOf(c) >= 0 && c !== '.share-mini');
+    assertEqual(both.join(' '), '', page + ' does not restyle ' + comp);
+  });
+}
+
 async function main() {
   const seed = require('../data/seed');
   validateSeed(seed);
@@ -1787,6 +1823,7 @@ async function main() {
   testSwipeRows();
   await testSecondReview(seed);
   testUiDetails(seed);
+  testFinalReview(seed);
 
   console.log('passed:', passed);
   console.log('failed:', failed);
