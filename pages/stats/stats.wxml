@@ -1,4 +1,5 @@
-<view class="stats-page">
+<page-meta page-style="{{showBudget ? 'overflow: hidden;' : ''}}"></page-meta>
+<view class="stats-page {{statsBento ? 'stats-bento' : ''}} {{layoutBp ? 'bp-' + layoutBp : ''}} {{noGlass ? 'no-glass' : ''}}">
   <view class="header">
     <view class="logo-box">📊</view>
     <view class="grow">
@@ -21,21 +22,6 @@
     </view>
     <view class="period-label" wx:else>{{periodLabel}}</view>
 
-    <view class="budget-card" wx:if="{{range !== 'all'}}">
-      <view class="panel-title">{{range === 'week' ? '本周餐费预算' : '本月餐费预算'}}</view>
-      <view wx:if="{{budget.enabled}}">
-        <view class="budget-meta">已花 {{budget.spentText}} / {{budget.capText}} · 剩余 {{budget.remainText}}</view>
-        <view class="budget-track">
-          <view class="budget-fill {{budget.state}}" style="width: {{budget.pct}}%;"></view>
-        </view>
-        <view class="budget-daily">日均可用 {{budget.dailyText}} · 还剩 {{budget.remainDays}} 天</view>
-      </view>
-      <view class="budget-edit">
-        <view class="budget-btn" hover-class="press-hover" hover-stay-time="70" bindtap="openBudget">{{budget.enabled ? '调整预算' : '设置预算'}}</view>
-        <view wx:if="{{budget.enabled}}" class="budget-btn ghost" hover-class="press-hover" hover-stay-time="70" bindtap="clearBudget">清除</view>
-      </view>
-    </view>
-
     <block wx:if="{{!empty}}">
       <view class="kpi-grid">
         <view class="kpi-card">
@@ -55,7 +41,43 @@
           <view class="kpi-num">{{kpiDailyText}}</view>
         </view>
       </view>
+    </block>
 
+    <view class="bento-mid {{range === 'all' || empty ? 'solo' : ''}}">
+    <view class="budget-card" wx:if="{{range !== 'all'}}">
+      <view class="panel-title">{{range === 'week' ? '本周餐费预算' : '本月餐费预算'}}</view>
+      <view wx:if="{{budget.enabled}}">
+        <view class="budget-meta">已花 {{budget.spentText}} / {{budget.capText}} · 剩余 {{budget.remainText}}</view>
+        <view class="budget-track">
+          <view class="budget-fill {{budget.state}}" style="width: {{budget.pct}}%;"></view>
+        </view>
+        <view class="budget-daily">日均可用 {{budget.dailyText}} · 还剩 {{budget.remainDays}} 天</view>
+      </view>
+      <view class="budget-edit">
+        <view class="budget-btn" hover-class="press-hover" hover-stay-time="70" bindtap="openBudget">{{budget.enabled ? '调整预算' : '设置预算'}}</view>
+        <view wx:if="{{budget.enabled}}" class="budget-btn ghost" hover-class="press-hover" hover-stay-time="70" bindtap="clearBudget">清除</view>
+      </view>
+    </view>
+
+    <block wx:if="{{!empty}}">
+      <view class="panel trend-panel">
+        <view class="panel-title">花费趋势</view>
+        <scroll-view class="trend-scroll" scroll-x enhanced show-scrollbar="{{false}}">
+          <view class="bars">
+            <view class="bar-col {{item.active ? 'active' : ''}}" wx:for="{{trend}}" wx:key="key" data-key="{{item.key}}" bindtap="tapTrendBar">
+              <view class="bar-val">{{item.showValue ? item.valueText : ''}}</view>
+              <view class="bar-track">
+                <view class="bar-fill {{item.peak ? 'peak' : ''}} {{chartPlay ? 'play' : ''}}" style="transform: scaleY({{item.pct / 100}}); animation-delay: {{index * 24}}ms;"></view>
+              </view>
+              <view class="bar-label {{item.showLabel ? '' : 'minor'}}">{{item.label}}</view>
+            </view>
+          </view>
+        </scroll-view>
+      </view>
+    </block>
+    </view>
+
+    <block wx:if="{{!empty}}">
       <view class="insight-card">
         <view class="insight-row">
           <text class="insight-k">最常去</text>
@@ -72,21 +94,7 @@
         <view wx:if="{{kpis.hint}}" class="insight-hint">{{kpis.hint}}</view>
       </view>
 
-      <view class="panel">
-        <view class="panel-title">花费趋势</view>
-        <scroll-view class="trend-scroll" scroll-x enhanced show-scrollbar="{{false}}">
-          <view class="bars">
-            <view class="bar-col" wx:for="{{trend}}" wx:key="key">
-              <view class="bar-val">{{item.valueText}}</view>
-              <view class="bar-track">
-                <view class="bar-fill {{item.peak ? 'peak' : ''}} {{chartPlay ? 'play' : ''}}" style="transform: scaleY({{item.pct / 100}}); animation-delay: {{index * 24}}ms;"></view>
-              </view>
-              <view class="bar-label">{{item.label}}</view>
-            </view>
-          </view>
-        </scroll-view>
-      </view>
-
+      <view class="bento-bottom {{halls.length ? '' : 'solo'}}">
       <view class="panel" wx:if="{{halls.length}}">
         <view class="panel-title">食堂分布</view>
         <view class="dist-row" wx:for="{{halls}}" wx:key="name">
@@ -103,6 +111,7 @@
         </view>
       </view>
 
+      <view class="bento-ranks">
       <view class="panel" wx:if="{{dishes.length}}">
         <view class="panel-title">常吃菜品</view>
         <view class="rank-row" wx:for="{{dishes}}" wx:key="rank">
@@ -135,6 +144,8 @@
             <view class="rank-spend">{{item.spendText}}</view>
           </view>
         </view>
+      </view>
+      </view>
       </view>
 
       <view class="panel-title records-title">用餐记录</view>
@@ -180,11 +191,11 @@
     <view class="tail-space"></view>
   </scroll-view>
 
-  <bottom-sheet show="{{showBudget}}" leaving="{{false}}" bind:close="closeBudget">
+  <bottom-sheet show="{{showBudget}}" leaving="{{false}}" keyboard-height="{{keyboardHeight}}" no-glass="{{noGlass}}" bind:close="closeBudget">
     <view class="modal-title">{{range === 'week' ? '本周餐费预算' : '本月餐费预算'}}</view>
     <view class="muted">预算只保存在本机，用来提醒这周/这月还能花多少。</view>
-    <input class="budget-input" type="digit" value="{{budgetDraft}}" placeholder="输入预算金额，如 600" bindinput="onBudgetInput" />
-    <view class="row" style="margin-top: 24rpx;">
+    <input class="budget-input" type="digit" value="{{budgetDraft}}" placeholder="输入预算金额，如 600" bindinput="onBudgetInput" adjust-position="{{false}}" cursor-spacing="48" bindkeyboardheightchange="onSheetKeyboard" />
+    <view class="row sheet-actions">
       <button class="btn btn-ghost grow" bindtap="closeBudget">取消</button>
       <view class="gap"></view>
       <button class="btn btn-primary grow" bindtap="saveBudget">保存</button>

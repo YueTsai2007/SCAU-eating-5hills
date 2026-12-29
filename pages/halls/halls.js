@@ -8,6 +8,7 @@ const motion = require('../../utils/motion');
 const filters = require('../../utils/filters');
 const prefsUtil = require('../../utils/prefs');
 const share = require('../../utils/share');
+const layout = require('../../utils/layout');
 
 /* 疑似刷赞的店铺 id（仅排行榜展示标记，不影响计数与排序） */
 const SUSPECT_SHOPS = [171, 175];
@@ -73,7 +74,14 @@ Page({
     rnd: { show: false, leaving: false, step: 'pick', poolName: '', flashName: '', result: null },
     rndPrefs: prefsUtil.defaultPrefs().random,
     rndFiltersOpen: false,
-    rndEmpty: false
+    rndEmpty: false,
+    noGlass: false,
+    layoutWide: false,
+    layoutBp: 'phone'
+  },
+
+  applyLayout() {
+    this.setData(layout.pageLayoutData());
   },
 
   onShareAppMessage(res) {
@@ -97,7 +105,13 @@ Page({
     return { title: '华农食堂 · 六大食堂菜单随手查' };
   },
 
+  onLoad() {
+    this.applyLayout();
+    this._layoutOff = layout.onWindowResize(() => this.applyLayout());
+  },
+
   onShow() {
+    this.applyLayout();
     if (typeof this.getTabBar === 'function' && this.getTabBar()) {
       const bar = this.getTabBar();
       if (bar.data.selected !== 0) bar.setData({ selected: 0 });
@@ -139,6 +153,10 @@ Page({
   },
   onUnload() {
     this.unsubscribe();
+    if (this._layoutOff) {
+      this._layoutOff();
+      this._layoutOff = null;
+    }
     this.stopSpin();
     motion.clearTimer(this, '_rankExitTimer');
     motion.clearTimer(this, '_rndExitTimer');

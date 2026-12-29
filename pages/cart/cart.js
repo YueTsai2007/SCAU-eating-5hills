@@ -3,12 +3,25 @@ const sync = require('../../utils/sync');
 const format = require('../../utils/format');
 const motion = require('../../utils/motion');
 const share = require('../../utils/share');
+const layout = require('../../utils/layout');
 
 Page({
   data: {
     groups: [],
     count: 0,
-    doneCount: 0
+    doneCount: 0,
+    cartSplit: false,
+    layoutBp: 'phone',
+    windowWidth: 375
+  },
+
+  applyLayout() {
+    const data = layout.pageLayoutData();
+    this.setData({
+      cartSplit: data.cartSplit,
+      layoutBp: data.layoutBp,
+      windowWidth: data.windowWidth
+    });
   },
 
   onShareAppMessage() {
@@ -32,7 +45,13 @@ Page({
     };
   },
 
+  onLoad() {
+    this.applyLayout();
+    this._layoutOff = layout.onWindowResize(() => this.applyLayout());
+  },
+
   onShow() {
+    this.applyLayout();
     if (typeof this.getTabBar === 'function' && this.getTabBar()) {
       const bar = this.getTabBar();
       if (bar.data.selected !== 1) bar.setData({ selected: 1 });
@@ -46,7 +65,13 @@ Page({
   },
 
   onHide() { this.unsubscribe(); },
-  onUnload() { this.unsubscribe(); },
+  onUnload() {
+    this.unsubscribe();
+    if (this._layoutOff) {
+      this._layoutOff();
+      this._layoutOff = null;
+    }
+  },
 
   unsubscribe() {
     if (this._unsub) {

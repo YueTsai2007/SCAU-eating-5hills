@@ -18,25 +18,31 @@
   position: relative;
   width: 100%;
   max-height: 82vh;
-  background: rgba(255, 255, 255, 0.96);
+  background: var(--glass-bg, rgba(255, 255, 255, 0.96));
   border-radius: 32rpx 32rpx 0 0;
-  padding: 12rpx 32rpx calc(28rpx + env(safe-area-inset-bottom));
+  padding: 12rpx 32rpx calc(16rpx + env(safe-area-inset-bottom));
   box-sizing: border-box;
   animation: sheetIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .above-tab .sheet-panel {
-  padding-bottom: calc(28rpx + 120rpx + env(safe-area-inset-bottom));
+  padding-bottom: calc(16rpx + env(safe-area-inset-bottom));
 }
 
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .sheet-panel {
-    background: rgba(255, 255, 255, 0.76);
+    background: var(--glass-bg-blur, rgba(255, 255, 255, 0.76));
     -webkit-backdrop-filter: blur(18px) saturate(160%);
     backdrop-filter: blur(18px) saturate(160%);
     border: 1rpx solid rgba(255, 255, 255, 0.85);
     box-shadow: inset 0 1rpx 0 rgba(255, 255, 255, 0.9), 0 8rpx 28rpx rgba(15, 23, 42, 0.08);
   }
+}
+
+.sheet-root.no-glass .sheet-panel {
+  background: var(--glass-bg, rgba(255, 255, 255, 0.96));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 .sheet-grabber {
@@ -86,5 +92,36 @@
   .sheet-root.leaving .sheet-panel {
     animation: none !important;
     transition: none !important;
+  }
+}
+
+@media (min-width: 600px) {
+  .sheet-panel {
+    border-radius: 18px 18px 0 0;
+    padding: 8px 18px calc(12px + env(safe-area-inset-bottom));
+  }
+  .sheet-grabber {
+    width: 36px;
+    height: 4px;
+    margin: 6px auto 12px;
+  }
+}
+
+@media (min-width: 640px) {
+  .sheet-root {
+    align-items: center;
+    padding: 24px;
+    box-sizing: border-box;
+  }
+  .sheet-panel {
+    width: 520px;
+    max-width: 520px;
+    border-radius: 24px;
+    margin-bottom: 0;
+  }
+  /* 居中浮层不贴底，不需要安全区留白 */
+  .sheet-panel,
+  .above-tab .sheet-panel {
+    padding-bottom: 18px;
   }
 }

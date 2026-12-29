@@ -1,4 +1,4 @@
-<view class="tab-bar glass-fallback glass-surface">
+<view class="tab-bar glass-fallback glass-surface {{noGlass ? 'no-glass' : ''}}">
   <view
     wx:for="{{list}}"
     wx:key="pagePath"

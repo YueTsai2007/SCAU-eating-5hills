@@ -14,6 +14,7 @@ Component({
   data: {
     loaded: false,
     firstChar: '店',
+    imgFailed: false,
     _src: ''
   },
 
@@ -24,6 +25,7 @@ Component({
       const patch = { firstChar: shop.name ? String(shop.name).charAt(0) : '店' };
       if (src !== this.data._src) {
         patch.loaded = false;
+        patch.imgFailed = false;
         patch._src = src;
       }
       this.setData(patch);
@@ -36,7 +38,8 @@ Component({
     },
 
     onError() {
-      this.setData({ loaded: true });
+      this.setData({ loaded: true, imgFailed: true });
+      this.triggerEvent('imageerror', { id: (this.data.shop && this.data.shop.id) || 0 });
     },
 
     onOpen() {

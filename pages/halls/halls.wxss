@@ -17,11 +17,27 @@ page {
   margin: 20rpx 30rpx 0;
   padding: 0 24rpx;
   min-height: 76rpx;
-  background: rgba(255, 255, 255, 0.96);
+  background: var(--glass-bg, rgba(255, 255, 255, 0.96));
   border-radius: 999rpx;
   border: 1rpx solid var(--border-subtle, #E6E8EB);
   flex-shrink: 0;
   transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .search-bar.glass-surface {
+    background: var(--glass-bg-blur, rgba(255, 255, 255, 0.76));
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    backdrop-filter: blur(18px) saturate(160%);
+    border: 1rpx solid rgba(255, 255, 255, 0.85);
+    box-shadow: inset 0 1rpx 0 rgba(255, 255, 255, 0.9), 0 8rpx 28rpx rgba(15, 23, 42, 0.08);
+  }
+}
+
+.no-glass .search-bar.glass-surface {
+  background: var(--glass-bg, rgba(255, 255, 255, 0.96));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 .search-ico {
@@ -37,6 +53,7 @@ page {
 }
 
 .quick-filters {
+  width: auto;
   white-space: nowrap;
   margin: 12rpx 30rpx 0;
   flex-shrink: 0;
@@ -312,7 +329,7 @@ page {
 
 .dice-halls {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 2rpx;
   background: #E4EAE6;
   border-radius: 22rpx;
@@ -424,11 +441,15 @@ page {
   position: absolute;
   left: 0;
   top: 16rpx;
-  bottom: calc(140rpx + env(safe-area-inset-bottom));
+  bottom: 0;
   width: 196rpx;
   background: #F0F3EF;
   box-sizing: border-box;
-  padding: 12rpx 0;
+  padding: 12rpx 0 0;
+}
+
+.side-tail {
+  height: calc(130rpx + env(safe-area-inset-bottom));
 }
 
 .side-item {
@@ -467,12 +488,13 @@ page {
   font-weight: 600;
 }
 
-/* 右侧：标题行固定不滚 + 店铺列表滚动 */
+/* 右侧：标题行固定不滚 + 店铺列表滚动。列表一直铺到屏幕底，从半透明 tabBar 后面滚过，
+   避让高度放在滚动内容末尾的 .tail-space 里。 */
 .main-col {
   position: absolute;
   left: 196rpx;
   top: 16rpx;
-  bottom: calc(140rpx + env(safe-area-inset-bottom));
+  bottom: 0;
   width: calc(100% - 196rpx);
   box-sizing: border-box;
   padding: 14rpx 30rpx 0 24rpx;
@@ -561,7 +583,7 @@ page {
 }
 
 .tail-space {
-  height: 30rpx;
+  height: calc(150rpx + env(safe-area-inset-bottom));
 }
 
 .gap {
@@ -640,4 +662,134 @@ page {
   padding: 2rpx 12rpx;
   margin-left: 10rpx;
   vertical-align: middle;
+}
+
+.hall-chips {
+  display: none;
+}
+
+.shop-grid {
+  display: block;
+}
+
+@media (min-width: 600px) {
+  .home {
+    max-width: 1120px;
+    margin: 0 auto;
+    width: 100%;
+  }
+  .search-bar {
+    margin: 12px 20px 0;
+    min-height: 40px;
+    padding: 0 14px;
+  }
+  .search-ico { font-size: 15px; margin-right: 8px; }
+  .search-ph-txt { font-size: 14px; }
+  .quick-filters { margin: 8px 20px 0; }
+  .quick-chip { padding: 5px 12px; min-height: 32px; font-size: 12px; margin-right: 8px; }
+
+  /* 标题、副标题、随机按钮收成一行，把高度留给店铺列表 */
+  .greet {
+    display: flex;
+    align-items: center;
+    padding: 10px 20px 4px;
+    max-height: 80px;
+  }
+  .greet.compact { padding-top: 0; padding-bottom: 0; max-height: 0; }
+  .greet-title { font-size: 22px; flex-shrink: 0; }
+  .greet-row { flex: 1; min-width: 0; margin: 0 0 0 14px; }
+  .greet-sub { font-size: 13px; margin-top: 0; }
+  .dice-btn { padding: 7px 14px; margin-left: 12px; }
+  .dice-ico { font-size: 16px; margin-right: 6px; }
+  .dice-txt { font-size: 13px; letter-spacing: 0; }
+
+  .hall-chips {
+    display: block;
+    white-space: nowrap;
+    margin: 8px 20px 0;
+    width: auto;
+    flex-shrink: 0;
+  }
+  .hall-chip {
+    display: inline-flex;
+    align-items: center;
+    margin-right: 8px;
+    padding: 6px 14px;
+    min-height: 32px;
+    border-radius: 999px;
+    background: #F0F3EF;
+    color: #5A635D;
+    font-size: 13px;
+    box-sizing: border-box;
+  }
+  .hall-chip.on {
+    background: #E8F3EC;
+    color: #176342;
+    font-weight: 600;
+  }
+
+  .side { display: none; }
+  .main-col {
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 100%;
+    padding: 10px 20px 0;
+  }
+  .main-head { margin-bottom: 8px; }
+  .hall-name { font-size: 18px; line-height: 1.4; }
+  .rank-btn { padding: 7px 14px; margin-left: 12px; }
+  .rank-ico { font-size: 15px; margin-right: 5px; }
+  .rank-txt { font-size: 13px; letter-spacing: 0; }
+  .floor-bar { gap: 8px; padding: 0 0 10px; flex-shrink: 0; }
+  .floor-chip { padding: 5px 14px; min-height: 32px; font-size: 13px; }
+  .floor-note { font-size: 12px; padding: 0 2px; }
+
+  .shop-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .shop-grid .shop-card.shop-card { height: 100%; margin-bottom: 0; }
+  .tail-space { height: calc(100px + env(safe-area-inset-bottom)); }
+  .gap { width: 12px; }
+
+  /* 弹层内容 */
+  .dice-close { top: 0; right: 0; width: 32px; height: 32px; line-height: 32px; font-size: 15px; }
+  .rank-tabs { gap: 8px; margin: 12px 0 6px; }
+  .rank-tab { padding: 7px 0; font-size: 13px; }
+  .rank-list { margin-top: 10px; }
+  .rank-item { padding: 9px 4px; }
+  .rank-no { width: 28px; height: 28px; line-height: 28px; font-size: 13px; margin-right: 10px; }
+  .rank-name { font-size: 15px; }
+  .rank-flag { font-size: 11px; padding: 1px 6px; margin-left: 6px; border-radius: 5px; }
+  .rank-where { font-size: 12px; margin-top: 2px; }
+  .rank-votes { font-size: 13px; margin-left: 10px; }
+  .rnd-filter-toggle { font-size: 13px; margin-top: 10px; }
+  .rnd-filters { margin-top: 8px; }
+  .rnd-label { font-size: 12px; margin-bottom: 4px; }
+  .rnd-pills { gap: 6px; margin-bottom: 8px; }
+  .rnd-empty { font-size: 13px; margin-top: 10px; padding: 10px; border-radius: 10px; }
+  .share-btn { margin-top: 10px; }
+  .dice-halls { gap: 1px; margin-top: 14px; border-radius: 14px; }
+  .dice-hall { padding: 13px 0; font-size: 14px; }
+  .dice-spin-emoji { font-size: 48px; margin: 12px 0 4px; }
+  .dice-spin-name { font-size: 22px; min-height: 60px; line-height: 60px; }
+  .dice-result-badge { font-size: 13px; padding: 4px 12px; margin-bottom: 12px; }
+  .dice-result-name { font-size: 26px; }
+  .dice-result-meta { font-size: 14px; margin-top: 8px; }
+  .dice-result-price { font-size: 16px; padding: 4px 12px; margin-top: 10px; border-radius: 8px; }
+}
+
+@media (min-width: 900px) {
+  .shop-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (max-width: 360px) {
+  .search-bar { margin-left: 16rpx; margin-right: 16rpx; }
+  .greet-title { font-size: 40rpx; }
+  .greet-row { flex-wrap: wrap; gap: 12rpx; }
+  .side { width: 168rpx; }
+  .main-col { left: 168rpx; width: calc(100% - 168rpx); padding-right: 16rpx; }
+  .dice-txt { font-size: 22rpx; }
 }

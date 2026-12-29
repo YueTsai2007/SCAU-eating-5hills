@@ -1,7 +1,6 @@
-<view class="page">
-  <view style="height: {{statusBarHeight}}px"></view>
-
-  <view class="search-bar glass-fallback {{scrolled ? 'glass-surface' : ''}}">
+<view class="page {{noGlass ? 'no-glass' : ''}} {{layoutBp ? 'bp-' + layoutBp : ''}}">
+  <view class="search-head" style="padding-top: {{statusBarHeight}}px; padding-right: {{navPadRight}}px;">
+  <view class="search-bar glass-fallback {{scrolled ? 'glass-surface' : ''}}" style="min-height: {{navBarHeight}}px;">
     <view class="search-back-btn hit-target" hover-class="press-hover-soft" hover-stay-time="70" bindtap="goBack">‹</view>
     <text class="search-ico">🔍</text>
     <input
@@ -15,9 +14,10 @@
     />
     <view wx:if="{{kw}}" class="search-clear hit-target" hover-class="press-hover" hover-stay-time="70" bindtap="clearSearch">✕</view>
   </view>
+  </view>
 
   <view class="h-scroll-fade">
-    <scroll-view class="filter-row {{scrolled ? 'glass-surface' : ''}}" scroll-x enhanced show-scrollbar="{{false}}">
+    <scroll-view class="filter-row glass-fallback {{scrolled ? 'glass-surface' : ''}}" scroll-x enhanced show-scrollbar="{{false}}">
       <view class="quick-chip {{priceBand === 'lt10' ? 'on' : ''}}" data-band="lt10" bindtap="setPriceBand">10元以下</view>
       <view class="quick-chip {{priceBand === '10to15' ? 'on' : ''}}" data-band="10to15" bindtap="setPriceBand">10–15元</view>
       <view class="quick-chip {{priceBand === '15to25' ? 'on' : ''}}" data-band="15to25" bindtap="setPriceBand">15–25元</view>
@@ -34,12 +34,14 @@
 
     <block wx:elif="{{searchStep === 'halls'}}">
       <view class="search-count">共 {{total}} 个结果 · 分布在 {{searchHalls.length}} 个食堂，点进去挑</view>
+      <view class="result-grid">
       <shop-card
         wx:for="{{searchHalls}}"
         wx:key="hallId"
         shop="{{item}}"
         bind:open="tapSearchHall"
       />
+      </view>
       <view wx:if="{{!searchHalls.length}}" class="empty-card">
         <view class="empty-emoji">🔍</view>
         <view class="empty-title">没找到符合条件的菜</view>
@@ -56,6 +58,7 @@
         <view class="chunk" wx:for="{{chunks}}" wx:key="key" wx:for-item="chunk">
           <view class="chunk-sentinel" data-index="{{chunk.index}}"></view>
           <block wx:if="{{chunk.visible}}">
+            <view class="result-grid">
             <view
               class="result-card {{item.mark === 'fav' ? 'is-fav' : ''}} {{item.mark === 'ban' ? 'is-ban' : ''}}"
               wx:for="{{chunk.items}}"
@@ -83,12 +86,14 @@
                 <text wx:if="{{item.price.suffix}}" class="price-suffix">{{item.price.suffix}}</text>
               </view>
             </view>
+            </view>
           </block>
-          <view wx:else class="chunk-ph" style="height: {{chunk.heightRpx}}rpx;"></view>
+          <view wx:else class="chunk-ph" style="height: {{chunk.height}};"></view>
         </view>
       </block>
 
       <block wx:else>
+        <view class="result-grid">
         <view
           class="result-card {{item.mark === 'fav' ? 'is-fav' : ''}} {{item.mark === 'ban' ? 'is-ban' : ''}}"
           wx:for="{{results}}"
@@ -115,6 +120,7 @@
             <text wx:if="{{item.price.dec}}" class="price-dec">{{item.price.dec}}</text>
             <text wx:if="{{item.price.suffix}}" class="price-suffix">{{item.price.suffix}}</text>
           </view>
+        </view>
         </view>
       </block>
 

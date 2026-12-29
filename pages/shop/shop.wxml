@@ -1,9 +1,11 @@
-<view class="menu-page">
+<page-meta page-style="{{showFeedback || noteTarget || showForm || modal ? 'overflow: hidden;' : ''}}"></page-meta>
+<view class="menu-page {{noGlass ? 'no-glass' : ''}} {{shopSplit ? 'shop-split' : ''}} {{layoutBp ? 'bp-' + layoutBp : ''}}">
+  <view class="shop-pane-left">
   <view class="fake-nav" style="padding-top: {{statusBarHeight}}px;">
-    <view class="fake-nav-title">{{shopName}}</view>
+    <view class="fake-nav-title" style="{{shopSplit ? '' : 'padding: 0 ' + navPadRight + 'px;'}}">{{shopName}}</view>
   </view>
 
-  <view class="shop-head {{headerCompact ? 'compressed' : ''}}">
+  <view class="shop-head {{headerCompact && !shopSplit ? 'compressed' : ''}}">
     <view class="topbar">
       <view class="back hit-target" hover-class="press-hover-soft" hover-stay-time="70" bindtap="goBack">‹</view>
       <view class="grow">
@@ -24,7 +26,7 @@
     <view wx:if="{{shopMark === 'fav'}}" class="mark-banner fav">已加入常吃收藏</view>
     <view wx:if="{{shopMark === 'ban'}}" class="mark-banner ban">已标为踩雷避坑</view>
 
-    <view wx:if="{{notice}}" class="shop-notice {{noticeHidden ? 'hidden' : ''}}">
+    <view wx:if="{{notice}}" class="shop-notice {{noticeHidden && !shopSplit ? 'hidden' : ''}}">
       <view class="notice-ico">📢</view>
       <view class="notice-main">
         <view class="notice-txt {{noticeExpanded ? '' : 'clamp'}}">{{notice}}</view>
@@ -48,7 +50,7 @@
   </view>
 
   <view class="h-scroll-fade cat-sticky">
-    <scroll-view class="cat-wrap glass-fallback glass-surface" scroll-x enhanced show-scrollbar="{{false}}">
+    <scroll-view class="cat-wrap glass-fallback glass-surface" scroll-x="{{!shopSplit}}" scroll-y="{{shopSplit}}" enhanced show-scrollbar="{{false}}">
       <view
         wx:for="{{categories}}"
         wx:key="*this"
@@ -60,9 +62,12 @@
       >{{item}}</view>
     </scroll-view>
   </view>
+  </view>
 
-  <view wx:if="{{shopImage}}" class="shop-banner">
-    <image class="shop-banner-img" src="{{shopImage}}" mode="aspectFill" lazy-load />
+  <view class="shop-pane-right">
+  <view wx:if="{{shopSplit}}" class="pane-nav" style="height: {{statusBarHeight + 44}}px;"></view>
+  <view wx:if="{{shopImage && !shopImageFailed}}" class="shop-banner">
+    <image class="shop-banner-img" src="{{shopImage}}" mode="aspectFill" lazy-load binderror="onShopImageError" />
   </view>
 
   <scroll-view class="dish-list" scroll-y enhanced show-scrollbar="{{false}}" scroll-top="{{scrollTop}}" scroll-into-view="{{scrollInto}}" bindscroll="onDishScroll" bindtouchend="onDishTouchEnd" bindscrolltoupper="onDishListTop" upper-threshold="120">
@@ -75,6 +80,7 @@
       id="cat{{gIndex}}"
     >
       <view class="cat-title cat-anchor" id="anchor{{gIndex}}" data-category="{{group.category}}" wx:if="{{category === '全部'}}">{{group.category}}</view>
+      <view class="dish-grid">
       <dish-row
         wx:for="{{group.dishes}}"
         wx:key="id"
@@ -90,6 +96,7 @@
         bind:mark="toggleDishMark"
         bind:note="editDishNote"
       />
+      </view>
     </view>
 
     <view wx:if="{{shopMissing}}" class="empty-card">
@@ -108,8 +115,9 @@
     <button wx:if="{{groups.length}}" class="btn btn-ghost add-more" hover-class="press-hover" hover-stay-time="70" bindtap="toggleForm">＋ 添加菜品</button>
     <view class="tail-space"></view>
   </scroll-view>
+  </view>
 
-  <bottom-sheet show="{{showFeedback}}" leaving="{{feedbackLeaving}}" above-tab="{{false}}" bind:close="closeFeedback">
+  <bottom-sheet show="{{showFeedback}}" leaving="{{feedbackLeaving}}" above-tab="{{false}}" keyboard-height="{{keyboardHeight}}" no-glass="{{noGlass}}" bind:close="closeFeedback">
     <view class="modal-title">纠错 / 变动上报</view>
     <view class="muted">提交后由维护者核对，不会立刻改菜单。</view>
     <view class="feedback-types">
@@ -131,11 +139,11 @@
         bindtap="pickFeedbackDish"
       >{{item.name}}</view>
     </scroll-view>
-    <input class="input" value="{{feedbackForm.dishName}}" data-field="dishName" bindinput="onFeedbackInput" placeholder="或填写新菜名" />
+    <input class="input" value="{{feedbackForm.dishName}}" data-field="dishName" bindinput="onFeedbackInput" placeholder="或填写新菜名" adjust-position="{{false}}" cursor-spacing="48" bindkeyboardheightchange="onSheetKeyboard" />
     <view class="field-label">建议价格（元，价格类必填）</view>
-    <input class="input" type="digit" value="{{feedbackForm.priceYuan}}" data-field="priceYuan" bindinput="onFeedbackInput" placeholder="例如 14" />
+    <input class="input" type="digit" value="{{feedbackForm.priceYuan}}" data-field="priceYuan" bindinput="onFeedbackInput" placeholder="例如 14" adjust-position="{{false}}" cursor-spacing="48" bindkeyboardheightchange="onSheetKeyboard" />
     <view class="field-label">说明（必填，最多 200 字）</view>
-    <textarea class="textarea" value="{{feedbackForm.detail}}" data-field="detail" maxlength="200" bindinput="onFeedbackInput" placeholder="例如：现场已涨到 16 元" />
+    <textarea class="textarea" value="{{feedbackForm.detail}}" data-field="detail" maxlength="200" bindinput="onFeedbackInput" placeholder="例如：现场已涨到 16 元" adjust-position="{{false}}" cursor-spacing="48" bindkeyboardheightchange="onSheetKeyboard" />
     <view class="row">
       <button class="btn btn-ghost grow" bindtap="closeFeedback">取消</button>
       <view class="gap"></view>
@@ -143,10 +151,10 @@
     </view>
   </bottom-sheet>
 
-  <bottom-sheet show="{{noteTarget ? true : false}}" leaving="{{false}}" above-tab="{{false}}" bind:close="closeNote">
+  <bottom-sheet show="{{noteTarget ? true : false}}" leaving="{{false}}" above-tab="{{false}}" keyboard-height="{{keyboardHeight}}" no-glass="{{noGlass}}" bind:close="closeNote">
     <view class="modal-title">私密备注</view>
     <view class="muted">最多 60 字，只保存在本机</view>
-    <textarea class="textarea" value="{{noteDraft}}" maxlength="60" bindinput="onNoteInput" placeholder="例如：微辣就很辣" />
+    <textarea class="textarea" value="{{noteDraft}}" maxlength="60" bindinput="onNoteInput" placeholder="例如：微辣就很辣" adjust-position="{{false}}" cursor-spacing="48" bindkeyboardheightchange="onSheetKeyboard" />
     <view class="row">
       <button class="btn btn-ghost grow" bindtap="closeNote">取消</button>
       <view class="gap"></view>
@@ -154,24 +162,24 @@
     </view>
   </bottom-sheet>
 
-  <bottom-sheet show="{{showForm}}" leaving="{{formLeaving}}" above-tab="{{false}}" bind:close="closeForm">
+  <bottom-sheet show="{{showForm}}" leaving="{{formLeaving}}" above-tab="{{false}}" keyboard-height="{{keyboardHeight}}" no-glass="{{noGlass}}" bind:close="closeForm">
     <view class="modal-title">添加菜品</view>
     <view class="field-label">菜品名称</view>
-    <input class="input" value="{{form.name}}" data-field="name" bindinput="onFormInput" placeholder="例如：招牌鸡腿饭" />
+    <input class="input" value="{{form.name}}" data-field="name" bindinput="onFormInput" placeholder="例如：招牌鸡腿饭" adjust-position="{{false}}" cursor-spacing="48" bindkeyboardheightchange="onSheetKeyboard" />
     <view class="field-label">分类</view>
-    <input class="input" value="{{form.category}}" data-field="category" bindinput="onFormInput" placeholder="例如：推荐 / 主食 / 饮品" />
+    <input class="input" value="{{form.category}}" data-field="category" bindinput="onFormInput" placeholder="例如：推荐 / 主食 / 饮品" adjust-position="{{false}}" cursor-spacing="48" bindkeyboardheightchange="onSheetKeyboard" />
     <view class="field-label">介绍（可选）</view>
     <textarea class="textarea" value="{{form.description}}" data-field="description" bindinput="onFormInput"
-      placeholder="口味、分量等" maxlength="200" auto-height />
+      placeholder="口味、分量等" maxlength="200" auto-height adjust-position="{{false}}" cursor-spacing="48" bindkeyboardheightchange="onSheetKeyboard" />
     <view class="field-label">价格（元）</view>
-    <input class="input" type="digit" value="{{form.priceYuan}}" data-field="priceYuan" bindinput="onFormInput" placeholder="例如 18.5" />
+    <input class="input" type="digit" value="{{form.priceYuan}}" data-field="priceYuan" bindinput="onFormInput" placeholder="例如 18.5" adjust-position="{{false}}" cursor-spacing="48" bindkeyboardheightchange="onSheetKeyboard" />
     <view class="field-label">菜品图片（可选）</view>
     <view class="row" hover-class="press-hover-soft" hover-stay-time="70" bindtap="pickDishImage">
       <image wx:if="{{form.imagePath}}" class="menu-img dish-img" src="{{form.imagePath}}" mode="aspectFill" />
       <view wx:else class="menu-img dish-img dish-emoji">🍱</view>
-      <view class="grow muted" style="margin-left: 16rpx;">点击选择图片</view>
+      <view class="grow muted pick-hint">点击选择图片</view>
     </view>
-    <view class="divider" style="margin: 24rpx 0;"></view>
+    <view class="divider sheet-divider"></view>
     <view class="row">
       <button class="btn btn-ghost grow" hover-class="press-hover" hover-stay-time="70" bindtap="closeForm">取消</button>
       <view class="gap"></view>
@@ -179,7 +187,7 @@
     </view>
   </bottom-sheet>
 
-  <bottom-sheet show="{{modal ? true : false}}" leaving="{{modalLeaving}}" above-tab="{{false}}" bind:close="closeModal">
+  <bottom-sheet show="{{modal ? true : false}}" leaving="{{modalLeaving}}" above-tab="{{false}}" keyboard-height="{{keyboardHeight}}" no-glass="{{noGlass}}" bind:close="closeModal">
     <view class="modal-title">{{modal.name}}</view>
     <view class="modal-price">{{modal.priceText}}</view>
     <block wx:if="{{modal.sizes}}">
@@ -197,7 +205,7 @@
       </view>
     </block>
     <block wx:if="{{modal.toppings.length}}">
-      <view class="field-label" style="margin-top: 28rpx;">加料（可选）</view>
+      <view class="field-label field-gap">加料（可选）</view>
       <view class="row" style="flex-wrap: wrap;">
         <view
           wx:for="{{modal.toppings}}"
@@ -210,13 +218,13 @@
         >{{item.name}} +{{item.priceText}}</view>
       </view>
     </block>
-    <view class="field-label" style="margin-top: 28rpx;">数量</view>
+    <view class="field-label field-gap">数量</view>
     <view class="stepper">
-      <button class="stepper-btn" hover-class="press-hover" hover-stay-time="70" bindtap="modalMinus">−</button>
+      <button class="stepper-btn" size="mini" hover-class="press-hover" hover-stay-time="70" bindtap="modalMinus">−</button>
       <view class="stepper-num">{{modal.quantity}}</view>
-      <button class="stepper-btn plus" hover-class="press-hover" hover-stay-time="70" bindtap="modalPlus">＋</button>
+      <button class="stepper-btn plus" size="mini" hover-class="press-hover" hover-stay-time="70" bindtap="modalPlus">＋</button>
     </view>
-    <view class="row" style="margin-top: 32rpx;">
+    <view class="row sheet-actions">
       <button class="btn btn-ghost grow" hover-class="press-hover" hover-stay-time="70" bindtap="closeModal">返回</button>
       <view class="gap"></view>
       <button class="btn btn-primary grow" hover-class="press-hover" hover-stay-time="70" bindtap="confirmAdd">存入清单</button>

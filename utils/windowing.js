@@ -1,12 +1,23 @@
 /**
  * 搜索长列表分段窗口：超过阈值后按块渲染，离屏块收成固定高度占位。
  */
-const CHUNK_SIZE = 40;
+/* 能被 2 和 3 整除，宽屏多列时每段末行不留空格 */
+const CHUNK_SIZE = 42;
 const WINDOW_THRESHOLD = 120;
 const ROW_RPX = 168;
+const WIDE_ROW_PX = 82;
 
 function shouldWindow(count) {
   return (Number(count) || 0) > WINDOW_THRESHOLD;
+}
+
+/** 收起段的占位高度，要与该宽度下的实际列数和行高一致，否则滚动会跳。断点同 search.wxss。 */
+function placeholderHeight(count, windowWidth) {
+  const width = Number(windowWidth) || 375;
+  const n = Number(count) || 0;
+  if (width < 600) return n * ROW_RPX + 'rpx';
+  const cols = width >= 960 ? 3 : (width >= 640 ? 2 : 1);
+  return Math.ceil(n / cols) * WIDE_ROW_PX + 'px';
 }
 
 function chunkList(list, size) {
@@ -21,7 +32,6 @@ function chunkList(list, size) {
       start: i,
       items: slice,
       count: slice.length,
-      heightRpx: slice.length * ROW_RPX,
       visible: chunks.length < 3
     });
   }
@@ -59,6 +69,7 @@ module.exports = {
   CHUNK_SIZE,
   WINDOW_THRESHOLD,
   ROW_RPX,
+  placeholderHeight,
   shouldWindow,
   chunkList,
   applyVisibility,

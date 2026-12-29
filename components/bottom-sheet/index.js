@@ -10,12 +10,20 @@ Component({
   properties: {
     show: { type: Boolean, value: false },
     leaving: { type: Boolean, value: false },
-    aboveTab: { type: Boolean, value: true }
+    aboveTab: { type: Boolean, value: true },
+    keyboardHeight: { type: Number, value: 0 },
+    noGlass: { type: Boolean, value: false }
   },
 
   data: {
     innerScrollTop: 0,
     _exitTimer: 0
+  },
+
+  observers: {
+    show(open) {
+      if (!open && this.data.innerScrollTop) this.setData({ innerScrollTop: 0 });
+    }
   },
 
   methods: {

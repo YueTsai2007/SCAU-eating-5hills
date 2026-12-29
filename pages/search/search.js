@@ -6,12 +6,19 @@ const prefsUtil = require('../../utils/prefs');
 const highlight = require('../../utils/highlight');
 const recentUtil = require('../../utils/recent');
 const windowing = require('../../utils/windowing');
+const layout = require('../../utils/layout');
 
 Page({
   data: {
     focus: true,
     statusBarHeight: 20,
+    navBarHeight: 44,
+    navPadRight: 96,
     bodyTop: 76,
+    noGlass: false,
+    layoutBp: 'phone',
+    searchGrid: false,
+    windowWidth: 375,
     kw: '',
     searchStep: 'halls',
     searchHalls: [],
@@ -34,17 +41,29 @@ Page({
   SEARCH_PAGE: 40,
   SEARCH_DELAY: 150,
 
+  applyLayout() {
+    const metrics = layout.getNavMetrics();
+    const layoutData = layout.pageLayoutData();
+    const ww = metrics.windowWidth;
+    /* 与 search.wxss 对应：宽屏是 6 + 搜索框 + 8 + 32 + 6 的固定 px，窄屏按 rpx 折算 */
+    const chrome = ww >= 600
+      ? metrics.navBarHeight + 52
+      : Math.max(metrics.navBarHeight, Math.round((76 * ww) / 750)) + Math.round((108 * ww) / 750);
+    this.setData(Object.assign({}, layoutData, {
+      statusBarHeight: metrics.statusBarHeight,
+      navBarHeight: metrics.navBarHeight,
+      navPadRight: metrics.capsuleRightPad,
+      bodyTop: metrics.statusBarHeight + chrome
+    }));
+    if (this.data.chunks.length) this.setData({ chunks: this.sizeChunks(this.data.chunks) });
+  },
+
   onLoad(query) {
-    let wi = null;
-    try { wi = wx.getWindowInfo ? wx.getWindowInfo() : null; } catch (e) { wi = null; }
-    if (!wi) { try { wi = wx.getSystemInfoSync(); } catch (e2) { wi = null; } }
-    const sbh = wi && wi.statusBarHeight ? wi.statusBarHeight : 20;
-    const ww = wi && wi.windowWidth ? wi.windowWidth : 375;
+    this.applyLayout();
+    this._layoutOff = layout.onWindowResize(() => this.applyLayout());
     const priceBand = query && query.price ? query.price : '';
     const tag = query && query.tag ? query.tag : '';
     this.setData({
-      statusBarHeight: sbh,
-      bodyTop: sbh + Math.round((168 * ww) / 750),
       priceBand,
       tag,
       filterOn: !!(priceBand || tag),
@@ -55,6 +74,7 @@ Page({
   },
 
   onShow() {
+    this.applyLayout();
     this.setData({ recentSearches: store.getPrefs().recentSearches || [] });
     if (this.data.kw || this.data.filterOn) this.decorateResults();
   },
@@ -63,6 +83,10 @@ Page({
     if (this._searchTimer) {
       clearTimeout(this._searchTimer);
       this._searchTimer = null;
+    }
+    if (this._layoutOff) {
+      this._layoutOff();
+      this._layoutOff = null;
     }
     this.disconnectWindow();
   },
@@ -221,9 +245,15 @@ Page({
     });
   },
 
+  sizeChunks(chunks) {
+    return chunks.map((c) => Object.assign({}, c, {
+      height: windowing.placeholderHeight(c.count, this.data.windowWidth)
+    }));
+  },
+
   applyRendered(results, hasMore) {
     const windowed = windowing.shouldWindow(results.length);
-    const chunks = windowed ? windowing.chunkList(results, windowing.CHUNK_SIZE) : [];
+    const chunks = windowed ? this.sizeChunks(windowing.chunkList(results, windowing.CHUNK_SIZE)) : [];
     this.setData({ results, hasMore, windowed, chunks, loadingMore: false }, () => {
       if (windowed) this.bindWindow();
       else this.disconnectWindow();
