@@ -60,16 +60,42 @@ function validate(event) {
   };
 }
 
+function hash32(str) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return ('00000000' + (h >>> 0).toString(16)).slice(-8);
+}
+
+function rateDocId(openid, day) {
+  const raw = openid + '|' + day;
+  return 'r' + hash32(raw) + hash32(raw.split('').reverse().join(''));
+}
+
 async function submit(event, openid) {
   const checked = validate(event);
   if (!checked.ok) return checked;
   const day = today();
-  const rateId = 'r_' + openid + '_' + day;
+  const rateId = rateDocId(openid, day);
   const now = Date.now();
-  const rateDoc = await db.collection('menu_feedback_rate').doc(rateId).get();
-  const rate = rateDoc && rateDoc.data ? rateDoc.data : { count: 0, lastAt: 0 };
-  if ((rate.count || 0) >= MAX_PER_DAY) return fail('今天上报次数已用完');
-  if (rate.lastAt && now - rate.lastAt < COOLDOWN_MS) return fail('提交太频繁，请稍后再试');
+
+  const run = async (tx) => {
+    const rateDoc = await tx.collection('menu_feedback_rate').doc(rateId).get();
+    const rate = rateDoc && rateDoc.data ? rateDoc.data : { count: 0, lastAt: 0 };
+    if ((rate.count || 0) >= MAX_PER_DAY) return fail('今天上报次数已用完');
+    if (rate.lastAt && now - rate.lastAt < COOLDOWN_MS) return fail('提交太频繁，请稍后再试');
+    await tx.collection('menu_feedback_rate').doc(rateId).set({
+      data: { openid, day, count: (rate.count || 0) + 1, lastAt: now }
+    });
+    return { ok: true };
+  };
+
+  const gated = typeof db.runTransaction === 'function'
+    ? await db.runTransaction(run)
+    : await run(db);
+  if (!gated || !gated.ok) return gated || fail('提交失败');
 
   const row = Object.assign({}, checked.value, {
     status: 'pending',
@@ -77,9 +103,6 @@ async function submit(event, openid) {
     createdAt: now
   });
   await db.collection('menu_feedback').add({ data: row });
-  await db.collection('menu_feedback_rate').doc(rateId).set({
-    data: { openid, day, count: (rate.count || 0) + 1, lastAt: now }
-  });
   return { ok: true };
 }
 

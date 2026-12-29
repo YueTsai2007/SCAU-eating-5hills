@@ -106,7 +106,7 @@
 
       <view class="panel" wx:if="{{dishes.length}}">
         <view class="panel-title">常吃菜品</view>
-        <view class="rank-row" wx:for="{{dishes}}" wx:key="name">
+        <view class="rank-row" wx:for="{{dishes}}" wx:key="rank">
           <view class="rank-no {{item.top ? 'top' : ''}}">{{item.rank}}</view>
           <view class="grow">
             <view class="rank-name">{{item.name}}</view>
@@ -123,7 +123,7 @@
 
       <view class="panel" wx:if="{{shops.length}}">
         <view class="panel-title">常去店铺</view>
-        <view class="rank-row" wx:for="{{shops}}" wx:key="name">
+        <view class="rank-row" wx:for="{{shops}}" wx:key="rank">
           <view class="rank-no {{item.top ? 'top' : ''}}">{{item.rank}}</view>
           <view class="grow">
             <view class="rank-name">{{item.name}}</view>
@@ -151,14 +151,13 @@
             <view class="star-row">
               <text
                 wx:for="{{item.stars}}"
-                wx:key="index"
-                wx:for-item="on"
-                wx:for-index="si"
-                class="star {{on ? 'on' : ''}}"
+                wx:key="n"
+                wx:for-item="star"
+                class="star {{star.on ? 'on' : ''}}"
                 hover-class="press-hover"
                 hover-stay-time="70"
                 data-id="{{item.id}}"
-                data-star="{{si + 1}}"
+                data-star="{{star.n}}"
                 catchtap="tapStar">★</text>
               <text class="star-hint muted">点星评分</text>
             </view>

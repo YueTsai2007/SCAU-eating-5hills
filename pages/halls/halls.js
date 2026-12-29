@@ -8,24 +8,22 @@ const motion = require('../../utils/motion');
 const filters = require('../../utils/filters');
 const prefsUtil = require('../../utils/prefs');
 const share = require('../../utils/share');
-const seed = require('../../data/seed.js');
 
 /* 疑似刷赞的店铺 id（仅排行榜展示标记，不影响计数与排序） */
 const SUSPECT_SHOPS = [171, 175];
 
-let _seedShopIds = null;
-function seedShopIds() {
-  if (!_seedShopIds) _seedShopIds = new Set(seed.shops.map((s) => s.id));
-  return _seedShopIds;
-}
-
-let _seedOrder = null;
-function seedOrder() {
-  if (!_seedOrder) {
-    _seedOrder = {};
-    seed.shops.forEach((s, i) => { _seedOrder[s.id] = i; });
+let _menuOrder = null;
+let _menuOrderRev = -1;
+function menuOrder() {
+  const rev = store.revision();
+  if (!_menuOrder || _menuOrderRev !== rev) {
+    _menuOrder = {};
+    store.load().shops.forEach((s, i) => {
+      if (!s.custom) _menuOrder[s.id] = i;
+    });
+    _menuOrderRev = rev;
   }
-  return _seedOrder;
+  return _menuOrder;
 }
 
 /* 店铺位置描述：多楼层食堂带楼层号 */
@@ -175,7 +173,7 @@ Page({
     const floorNote = closedFloors.length
       ? '🚧 ' + (closedFloors.length > 1 ? closedFloors.join('、') + '楼' : closedFloors[0] + '楼') + '暂未开放'
       : '';
-    const order = seedOrder();
+    const order = menuOrder();
     const shops = store.shopsOfHall(hallId)
       .filter((s) => !showFloorBar || !floorId || (s.floor || 1) === floorId)
       .sort((a, b) => (a.floor || 1) - (b.floor || 1) ||
@@ -187,7 +185,7 @@ Page({
         description: s.description || '',
         imageId: s.imageId,
         floor: s.floor || 1,
-        custom: !!s.custom || !seedShopIds().has(s.id),
+        custom: !!s.custom,
         dishCount: store.dishCountOfShop(s.id),
         image: store.localImage('shops', s.id) || shopImage.get(s.name, s.description)
       }));
@@ -422,6 +420,7 @@ Page({
   },
 
   pickRandomHall(e) {
+    if (this.data.rnd.step === 'spinning' || this._spinTimer) return;
     const hallId = Number(e.currentTarget.dataset.id) || 0;
     const idx = store.getIndex();
     const pool = filters.buildRandomPool(store.load(), store.getPrefs(), {
@@ -464,7 +463,10 @@ Page({
     tick();
   },
 
-  spinAgain() { this.spin(); },
+  spinAgain() {
+    if (this.data.rnd.step === 'spinning' || this._spinTimer) return;
+    this.spin();
+  },
 
   stopSpin() {
     if (this._spinTimer) {

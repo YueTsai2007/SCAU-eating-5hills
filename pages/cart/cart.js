@@ -95,6 +95,9 @@ Page({
   },
 
   toggleDone(e) {
+    const now = Date.now();
+    if (this._tickLock && now - this._tickLock < 280) return;
+    this._tickLock = now;
     const { dishid, note, size } = e.currentTarget.dataset;
     sync.markLocalChange();
     store.toggleCartDone(Number(dishid), note, size);

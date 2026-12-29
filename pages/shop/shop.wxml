@@ -113,10 +113,17 @@
         <button class="add-btn {{addedDishId === item.id ? 'just-added' : ''}}" size="mini"
           hover-class="press-hover" hover-stay-time="70"
           data-id="{{item.id}}" catchtap="quickAdd">＋</button>
+        <view wx:if="{{item.flash}}" class="flash-mask"></view>
       </view>
     </view>
 
-    <view wx:if="{{!groups.length}}" class="empty-card">
+    <view wx:if="{{shopMissing}}" class="empty-card">
+      <view class="empty-emoji">🥬</view>
+      <view class="empty-title">没有找到这家店铺</view>
+      <view class="empty-sub">分享链接可能已失效，返回食堂列表再看看吧</view>
+      <button class="btn btn-primary empty-btn" hover-class="press-hover" hover-stay-time="70" bindtap="goBack">返回</button>
+    </view>
+    <view wx:elif="{{!groups.length}}" class="empty-card">
       <view class="empty-emoji">🥬</view>
       <view class="empty-title">这家窗口的菜单还在补充</view>
       <view class="empty-sub">可以先看看其他店铺，或由维护者补录菜品</view>
@@ -158,7 +165,7 @@
       <view class="row">
         <button class="btn btn-ghost grow" bindtap="closeFeedback">取消</button>
         <view class="gap"></view>
-        <button class="btn btn-primary grow" bindtap="submitFeedback">提交</button>
+        <button class="btn btn-primary grow" bindtap="submitFeedback">{{feedbackSubmitting ? '提交中…' : '提交'}}</button>
       </view>
     </view>
   </view>

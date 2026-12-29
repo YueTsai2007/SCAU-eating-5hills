@@ -150,8 +150,8 @@ Page({
 
   saveBudget() {
     const yuan = parseFloat(this.data.budgetDraft);
-    if (!isFinite(yuan) || yuan < 0) {
-      wx.showToast({ title: '请输入有效预算', icon: 'none' });
+    if (!isFinite(yuan) || yuan <= 0) {
+      wx.showToast({ title: '请输入大于 0 的预算', icon: 'none' });
       return;
     }
     const prefs = store.getPrefs();

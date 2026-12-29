@@ -86,7 +86,9 @@ Page({
     feedbackLeaving: false,
     feedbackTypes: feedback.TYPES,
     feedbackForm: { type: '价格有误/涨价', dishId: 0, dishName: '', priceYuan: '', detail: '' },
-    feedbackDishes: []
+    feedbackDishes: [],
+    shopMissing: false,
+    feedbackSubmitting: false
   },
 
   onShareAppMessage(res) {
@@ -112,14 +114,16 @@ Page({
     try { shopName = decodeURIComponent(shopName); } catch (e) { /* 非法百分号序列时沿用原字符串 */ }
     const floor = Number(query.floor) || 0;
     const shop = store.shopById(shopId);
-    if ((!query.name || shopName === '店铺') && shop) shopName = shop.name;
+    if (!shop) shopName = '店铺不存在';
+    else if ((!query.name || shopName === '店铺') && shop) shopName = shop.name;
     const hall = shop ? store.hallById(shop.hallId) : null;
     const floorFinal = floor || (shop && shop.floor) || 0;
     this.setData({
       shopId,
       shopName,
       floorId: floorFinal,
-      floorText: floorFinal && hall && hall.floors && hall.floors.length >= 2 ? floorFinal + '楼' : (floor ? floor + '楼' : '')
+      floorText: floorFinal && hall && hall.floors && hall.floors.length >= 2 ? floorFinal + '楼' : (floor ? floor + '楼' : ''),
+      shopMissing: !shop
     });
     /* 定位跳转：dish / dishId 参数，只滚动定位 + 高亮加深，不弹加购弹窗 */
     this._jumpDishId = Number(query.dishId || query.dish) || 0;
@@ -183,6 +187,7 @@ Page({
     }
     const d = store.load();
     const shop = store.shopById(this.data.shopId);
+    const prefs = store.getPrefs();
     const sorted = store.dishesOfShop(this.data.shopId).slice().sort((a, b) => a.id - b.id);
     const cartCount = {};
     d.cart.forEach((l) => { cartCount[l.dishId] = (cartCount[l.dishId] || 0) + l.quantity; });
@@ -195,7 +200,6 @@ Page({
         groups.push(g);
       }
       const view = dishView(x, cartCount[x.id] || 0, this._likesData);
-      const prefs = store.getPrefs();
       view.mark = prefsUtil.markOf(prefs, 'dishes', x.id);
       view.note = prefsUtil.noteOf(prefs, 'dishes', x.id);
       g.dishes.push(view);
@@ -228,12 +232,16 @@ Page({
       category,
       groups: renderGroups(visible),
       shopLikes: this._likesData['s:' + this.data.shopId] || null,
-      shopMark: prefsUtil.markOf(store.getPrefs(), 'shops', this.data.shopId),
-      shopNote: prefsUtil.noteOf(store.getPrefs(), 'shops', this.data.shopId)
+      shopMark: prefsUtil.markOf(prefs, 'shops', this.data.shopId),
+      shopNote: prefsUtil.noteOf(prefs, 'shops', this.data.shopId),
+      shopMissing: !shop
     }, () => {
       if (!this._likesLoaded) {
         this._likesLoaded = true;
         this.loadLikes();
+      }
+      if (jumpId && shop && !this.findDish(jumpId)) {
+        wx.showToast({ title: '这道菜已不在当前菜单', icon: 'none' });
       }
       if (jumpId && this.findDish(jumpId)) {
         this.data.groups.forEach((g, gi) => {
@@ -300,6 +308,9 @@ Page({
   },
 
   castVote(target, value, apply) {
+    const now = Date.now();
+    if (this._voteLock && now - this._voteLock < 280) return;
+    this._voteLock = now;
     const cur = this._likesData[target];
     /* 再点一次同向 = 取消；反向 = 改票 */
     const next = likes.vote(target, cur && cur.my === value ? 0 : value);
@@ -492,22 +503,28 @@ Page({
 
   confirmAdd() {
     const m = this.data.modal;
-    if (!m) return;
-    /* 勾选的小料编码进 note：「加牛蹄+加面筋」，购物车/清单/统计沿用现有链路显示 */
-    const picked = (m.toppings || []).filter((t) => t.on).map((t) => t.name);
-    const note = picked.length ? picked.map((n) => '加' + n).join('+') : '';
-    sync.markLocalChange();
-    store.changeCartQuantity(m.id, note, m.quantity, m.size || '');
-    motion.hapticLight();
-    this.markAdded(m.id);
-    this.closeModal();
-    this.refresh(true);
-    sync.scheduleSync();
-    if (!m.price) this.warnMarketPrice(0);
-    else wx.showToast({ title: '已存入想吃清单', icon: 'success' });
+    if (!m || this._adding) return;
+    this._adding = true;
+    try {
+      /* 勾选的小料编码进 note：「加牛蹄+加面筋」，购物车/清单/统计沿用现有链路显示 */
+      const picked = (m.toppings || []).filter((t) => t.on).map((t) => t.name);
+      const note = picked.length ? picked.map((n) => '加' + n).join('+') : '';
+      sync.markLocalChange();
+      store.changeCartQuantity(m.id, note, m.quantity, m.size || '');
+      motion.hapticLight();
+      this.markAdded(m.id);
+      this.closeModal();
+      this.refresh(true);
+      sync.scheduleSync();
+      if (!m.price) this.warnMarketPrice(0);
+      else wx.showToast({ title: '已存入想吃清单', icon: 'success' });
+    } finally {
+      this._adding = false;
+    }
   },
 
   quickAdd(e) {
+    if (this._adding) return;
     const id = Number(e.currentTarget.dataset.id);
     const dish = this.findDish(id);
     // 多规格菜品（如小份/大份）必须先弹窗选规格
@@ -515,6 +532,7 @@ Page({
       this.openDish(e);
       return;
     }
+    this._adding = true;
     sync.markLocalChange();
     store.changeCartQuantity(id, '', 1);
     motion.hapticLight();
@@ -523,6 +541,7 @@ Page({
     sync.scheduleSync();
     if (dish && !dish.price) this.warnMarketPrice(0);
     else wx.showToast({ title: '已存入想吃清单', icon: 'success' });
+    this._adding = false;
   },
 
   /* ----- 添加菜品 ----- */
@@ -629,6 +648,10 @@ Page({
   },
 
   openFeedback() {
+    if (this.data.shopMissing) {
+      wx.showToast({ title: '店铺不存在，无法上报', icon: 'none' });
+      return;
+    }
     const dishes = store.dishesOfShop(this.data.shopId).map((x) => ({ id: x.id, name: x.name }));
     this.setData({
       showFeedback: true,
@@ -664,9 +687,15 @@ Page({
   },
 
   submitFeedback() {
+    if (this.data.feedbackSubmitting) return;
     const f = this.data.feedbackForm;
-    const shop = store.shopById(this.data.shopId) || {};
+    const shop = store.shopById(this.data.shopId);
+    if (!shop) {
+      wx.showToast({ title: '店铺不存在，无法上报', icon: 'none' });
+      return;
+    }
     const priceCents = f.priceYuan === '' ? null : Math.round(parseFloat(f.priceYuan) * 100);
+    this.setData({ feedbackSubmitting: true });
     wx.showLoading({ title: '提交中', mask: true });
     feedback.submit({
       type: f.type,
@@ -680,10 +709,12 @@ Page({
       menuVersion: store.menuInfo().version
     }).then(() => {
       wx.hideLoading();
+      this.setData({ feedbackSubmitting: false });
       this.closeFeedback();
       wx.showToast({ title: '已提交，感谢纠错', icon: 'success' });
     }).catch((err) => {
       wx.hideLoading();
+      this.setData({ feedbackSubmitting: false });
       wx.showToast({ title: (err && err.errMsg) || '提交失败', icon: 'none' });
     });
   }

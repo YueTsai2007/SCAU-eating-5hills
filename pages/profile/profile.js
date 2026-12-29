@@ -60,6 +60,9 @@ Page({
   },
 
   tapAuthorVote(e) {
+    const now = Date.now();
+    if (this._voteLock && now - this._voteLock < 280) return;
+    this._voteLock = now;
     const v = Number(e.currentTarget.dataset.v);
     const cur = this.data.authorLikes;
     const cancel = cur && cur.my === v;
@@ -151,6 +154,9 @@ Page({
       if (res && res.applied) wx.showToast({ title: '菜单已更新到 v' + res.version, icon: 'success' });
       else if (res && res.ok) wx.showToast({ title: '已是最新菜单', icon: 'none' });
       else wx.showToast({ title: (res && res.error) || '检查失败，仍使用当前菜单', icon: 'none' });
+    }).catch(() => {
+      this.setData({ checkingMenu: false });
+      wx.showToast({ title: '检查失败，仍使用当前菜单', icon: 'none' });
     });
   }
 });

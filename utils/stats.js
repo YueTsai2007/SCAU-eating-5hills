@@ -242,7 +242,7 @@ function buildDayGroups(logs) {
         place: [l.hallName, l.shopName].filter(Boolean).join(' · '),
         priceText: yuanGlance(l.priceCents || 0),
         rating: l.rating || 0,
-        stars: [1, 2, 3, 4, 5].map((n) => n <= (l.rating || 0))
+        stars: [1, 2, 3, 4, 5].map((n) => ({ n, on: n <= (l.rating || 0) }))
       }))
     };
   });
@@ -375,7 +375,7 @@ function buildBudgetView(range, spendCents, budget, now, year, month) {
     const isCurrent = y === today.getFullYear() && m === today.getMonth() + 1;
     remainDays = isCurrent ? Math.max(1, dim - today.getDate() + 1) : 1;
   }
-  const daily = remainDays ? Math.round(remain / remainDays) : remain;
+  const daily = remainDays ? Math.round(Math.max(0, remain) / remainDays) : Math.max(0, remain);
   const pct = Math.min(100, Math.round((spent * 100) / cap));
   let state = 'ok';
   if (spent > cap) state = 'over';

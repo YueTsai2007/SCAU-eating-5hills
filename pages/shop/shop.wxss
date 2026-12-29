@@ -256,10 +256,12 @@ page {
 .dish-card {
   display: flex;
   align-items: center;
+  position: relative;
   background: #ffffff;
   border-radius: 32rpx;
   padding: 22rpx;
   margin-bottom: 22rpx;
+  overflow: hidden;
   transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -267,24 +269,21 @@ page {
   animation: addPop 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* 定位高亮：CSS 一次性动画，渐显后自动淡出，无需 JS 清理 */
-.dish-card.flash {
+/* 定位高亮：只动画遮罩透明度，无需 JS 清理 */
+.flash-mask {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  background: #CDE7D8;
+  pointer-events: none;
   animation: flashHL 2.4s ease-out both;
 }
 
 @keyframes flashHL {
-  0% {
-    background: #CDE7D8;
-    box-shadow: inset 0 0 0 3rpx #31845D;
-  }
-  45% {
-    background: #CDE7D8;
-    box-shadow: inset 0 0 0 3rpx #31845D;
-  }
-  100% {
-    background: #ffffff;
-    box-shadow: inset 0 0 0 3rpx rgba(49, 132, 93, 0);
-  }
+  0%, 45% { opacity: 0.72; }
+  100% { opacity: 0; }
 }
 
 .dish-img {

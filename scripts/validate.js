@@ -428,6 +428,11 @@ function testLocalFeatures(seed) {
   assertEqual(budget.dailyText, '¥133.33', 'daily allowance is remaining divided by remaining days');
   const over = stats.buildBudgetView('week', 20000, { monthCents: 0, weekCents: 15000 }, new Date(2026, 11, 29), 2026, 12);
   assertEqual(over.state, 'over', 'over-budget state when spent exceeds cap');
+  assertEqual(over.dailyText, '¥0.00', 'over-budget daily allowance does not go negative');
+  const zeroBudget = stats.buildBudgetView('month', 1000, { monthCents: 0, weekCents: 0 }, new Date(2026, 11, 29), 2026, 12);
+  assert(!zeroBudget.enabled, 'budget of 0 stays disabled');
+  const monthEnd = stats.buildBudgetView('month', 10000, { monthCents: 60000, weekCents: 0 }, new Date(2026, 11, 31), 2026, 12);
+  assertEqual(monthEnd.remainDays, 1, 'month-end remaining days includes today only');
 
   assertEqual(
     share.shopSharePath(12, 34),
@@ -477,8 +482,13 @@ async function testCloudFeatures(seed) {
   const shopId = seed.shops[0].id;
   const customDishId = store.addDish(shopId, '热更新保留菜', '推荐', '', 1100);
   store.changeCartQuantity(customDishId, '', 1);
+  store.placeOrder();
+  store.changeCartQuantity(customDishId, '', 1);
+  store.changeCartQuantity(seed.dishes[0].id, '', 1);
   let prefs = store.getPrefs();
   prefs = prefsUtil.toggleMark(prefs, 'dishes', customDishId, 'fav');
+  prefs = prefsUtil.setNote(prefs, 'dishes', customDishId, '热更新后备注还在');
+  prefs.budget.monthCents = 50000;
   store.savePrefs(prefs);
 
   const remote = {
@@ -495,8 +505,12 @@ async function testCloudFeatures(seed) {
   assert(after.dishes.some((d) => d.id === customDishId && d.custom), 'custom dish survives hot update');
   assert(after.cart.some((l) => l.dishId === customDishId), 'cart keeps custom dish after hot update');
   const seedLine = after.cart.find((l) => l.dishId === seed.dishes[0].id);
-  if (seedLine) assertEqual(seedLine.price, seed.dishes[0].price + 100, 'cart snapshot refreshes after hot update');
+  assert(seedLine, 'cart keeps seed dish after hot update');
+  assertEqual(seedLine.price, seed.dishes[0].price + 100, 'cart snapshot refreshes after hot update');
   assertEqual(prefsUtil.markOf(store.getPrefs(), 'dishes', customDishId), 'fav', 'favorites survive hot update');
+  assertEqual(prefsUtil.noteOf(store.getPrefs(), 'dishes', customDishId), '热更新后备注还在', 'notes survive hot update');
+  assertEqual(store.getPrefs().budget.monthCents, 50000, 'budget survives hot update');
+  assertEqual(store.load().orders.length, 1, 'orders survive hot update');
 
   const rejected = store.applyRemoteMenu({ version: seed.version + 4, halls: [], shops: [], dishes: [] });
   assert(!rejected.ok, 'corrupt remote menu is rejected');
@@ -504,6 +518,68 @@ async function testCloudFeatures(seed) {
 
   const stale = store.applyRemoteMenu(Object.assign({}, seed, { version: seed.version }));
   assert(stale.ok && !stale.applied, 'remote version not newer than bundled is ignored');
+
+  wx.setStorageSync('hc_remote_menu', Object.assign({}, seed, { version: seed.version }));
+  store.resetCache();
+  store.load();
+  assertEqual(store.menuInfo().source, 'bundled', 'bundled seed wins when remote version is not newer');
+  assert(store.load().dishes.some((d) => d.id === customDishId && d.custom), 'custom dish survives bundled menu winning again');
+
+  wx.setStorageSync('hc_data', 'broken');
+  store.resetCache();
+  const recovered = store.load();
+  assert(Array.isArray(recovered.shops) && recovered.shops.length, 'corrupt storage recovers bundled shops');
+  assert(Array.isArray(recovered.cart), 'corrupt storage recovers empty cart');
+}
+
+async function testFeedbackCloud() {
+  const db = createMemoryDb();
+  let openid = 'openid-feedback-1';
+  const sdk = {
+    DYNAMIC_CURRENT_ENV: 'test',
+    init() {},
+    database() { return db; },
+    getWXContext() { return { OPENID: openid }; }
+  };
+  const orig = Module._load;
+  Module._load = function (request, parent, isMain) {
+    if (request === 'wx-server-sdk') return sdk;
+    return orig.apply(this, arguments);
+  };
+  let feedbackFn;
+  try {
+    feedbackFn = reload('../cloudfunctions/feedback/index');
+  } finally {
+    Module._load = orig;
+  }
+
+  const payload = {
+    action: 'submit',
+    openid: 'forged-user',
+    type: '价格有误/涨价',
+    hallId: 1,
+    shopId: 1,
+    shopName: '潮汕汤粉王',
+    dishId: 1,
+    dishName: '牛肉汤粉',
+    suggestedPrice: 1400,
+    detail: '现场已涨到 14 元',
+    menuVersion: 149
+  };
+  const first = await feedbackFn.main(payload);
+  assert(first.ok, 'feedback accepts valid OPENID submission');
+  assertEqual(db.tables.menu_feedback[0].openid, 'openid-feedback-1', 'feedback stores OPENID and ignores client openid');
+  assertEqual(db.tables.menu_feedback[0].status, 'pending', 'feedback records start as pending');
+
+  const cooldown = await feedbackFn.main(payload);
+  assert(!cooldown.ok, 'feedback cooldown rejects immediate resubmit');
+
+  const invalid = await feedbackFn.main(Object.assign({}, payload, { type: '未知类型', detail: 'x' }));
+  assert(!invalid.ok, 'feedback rejects invalid type');
+
+  openid = '';
+  const noAuth = await feedbackFn.main(payload);
+  assert(!noAuth.ok, 'feedback rejects missing OPENID');
 }
 
 function testStatsHelpers() {
@@ -528,6 +604,8 @@ function testStatsHelpers() {
   assertEqual(one.halls[0].pct, 100, 'single hall is 100 percent');
   assertEqual(one.dishes[0].name, '猪脚饭', 'single record top dish');
   assertEqual(one.days.length, 1, 'single record keeps day group');
+  assertEqual(one.days[0].items[0].stars[4].n, 5, 'rating stars expose stable numeric keys');
+  assert(one.days[0].items[0].stars[4].on, 'five-star rating lights the last star');
 
   const logs = [
     { id: 1, date: '2026-12-29', ts: 3, name: '猪脚饭', shopName: '烧腊', hallName: '荷园', priceCents: 1800, rating: 5 },
@@ -590,6 +668,14 @@ function testPerf(seed) {
   assert(addBytes < beforeBytes / 10, 'add-to-list write is far smaller than monolithic menu');
   assert(tickBytes < beforeBytes / 10, 'tick write is far smaller than monolithic menu');
   assert(addBytes < 20000, 'add-to-list compact write stays small');
+  const prefsUtil = require('../utils/prefs');
+  store.savePrefs(prefsUtil.toggleMark(store.getPrefs(), 'dishes', dish.id, 'fav'));
+  assert(storageWriteBytes.hc_data < 20000, 'favorite write stays on compact user storage');
+  const budgetPrefs = store.getPrefs();
+  budgetPrefs.budget.monthCents = 60000;
+  store.savePrefs(budgetPrefs);
+  assert(storageWriteBytes.hc_data < 20000, 'budget write stays on compact user storage');
+  assert(!storageWriteLog.some((w) => w.key === 'hc_data' && w.bytes > 20000), 'routine writes never persist the full menu seed');
 
   const { searchDishes } = require('../utils/search');
   const format = require('../utils/format');
@@ -863,6 +949,51 @@ function testMiniProgramSources() {
   const feedbackFn = fs.readFileSync(path.join(root, 'cloudfunctions/feedback/index.js'), 'utf8');
   assert(/getWXContext\(\)/.test(feedbackFn), 'feedback cloud function reads OPENID');
   assert(!/event\.openid/.test(feedbackFn) && !/event\.voter/.test(feedbackFn), 'feedback cloud function ignores client identity');
+  assert(/runTransaction/.test(feedbackFn), 'feedback cloud function rate-limits inside a transaction');
+
+  const pages = [
+    ['pages/halls/halls.wxml', 'pages/halls/halls.js'],
+    ['pages/shop/shop.wxml', 'pages/shop/shop.js'],
+    ['pages/search/search.wxml', 'pages/search/search.js'],
+    ['pages/cart/cart.wxml', 'pages/cart/cart.js'],
+    ['pages/stats/stats.wxml', 'pages/stats/stats.js'],
+    ['pages/profile/profile.wxml', 'pages/profile/profile.js'],
+    ['pages/shops/shops.wxml', 'pages/shops/shops.js'],
+    ['custom-tab-bar/index.wxml', 'custom-tab-bar/index.js']
+  ];
+  pages.forEach(([wxmlPath, jsPath]) => {
+    const wxml = fs.readFileSync(path.join(root, wxmlPath), 'utf8');
+    const js = fs.readFileSync(path.join(root, jsPath), 'utf8');
+    const fors = wxml.match(/wx:for="/g) || [];
+    const keys = wxml.match(/wx:key="/g) || [];
+    assert(keys.length >= fors.length, wxmlPath + ' keeps wx:key on every wx:for');
+    const handlerRe = /\b(?:bind|catch)(?::)?[a-zA-Z]+="([A-Za-z_][A-Za-z0-9_]*)"/g;
+    let match;
+    while ((match = handlerRe.exec(wxml))) {
+      const name = match[1];
+      const declared = new RegExp('(?:^|\\n)\\s*(?:async\\s+)?' + name + '\\s*\\(|' + name + '\\s*:\\s*(?:async\\s+)?function|' + name + '\\s*:\\s*\\(');
+      assert(declared.test(js), wxmlPath + ' handler ' + name + ' exists in ' + jsPath);
+    }
+  });
+
+  const wxssFiles = [
+    'app.wxss', 'pages/halls/halls.wxss', 'pages/shop/shop.wxss', 'pages/search/search.wxss',
+    'pages/cart/cart.wxss', 'pages/stats/stats.wxss', 'pages/profile/profile.wxss',
+    'pages/shops/shops.wxss', 'custom-tab-bar/index.wxss'
+  ];
+  wxssFiles.forEach((f) => {
+    const css = fs.readFileSync(path.join(root, f), 'utf8');
+    const blocks = css.match(/@keyframes[^{]+\{[\s\S]*?\n\}/g) || [];
+    blocks.forEach((block) => {
+      const props = block.match(/[a-zA-Z-]+\s*:/g) || [];
+      props.forEach((prop) => {
+        const name = prop.replace(':', '').trim();
+        assert(name === 'transform' || name === 'opacity', f + ' keyframes only animate transform/opacity, found ' + name);
+      });
+    });
+  });
+  const shopWxmlMissing = fs.readFileSync(path.join(root, 'pages/shop/shop.wxml'), 'utf8');
+  assert(/shopMissing/.test(shopWxmlMissing), 'shop page handles missing share-link shops');
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
   assert(/每人每天一票/.test(readme), 'README describes daily voting');
   assert(!/一人一票/.test(readme), 'README no longer says one vote forever');
@@ -882,6 +1013,7 @@ async function main() {
   testPerf(seed);
   await testLikes();
   await testCloudFunction();
+  await testFeedbackCloud();
   testMiniProgramSources();
 
   console.log('passed:', passed);
