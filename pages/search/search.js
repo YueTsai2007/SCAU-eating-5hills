@@ -117,7 +117,7 @@ Page({
       return;
     }
     this.bumpSearchGen();
-    if (!this.data.searching) this.setData({ searching: true });
+    this.setData({ searching: true, loadingMore: false });
     this._searchTimer = setTimeout(() => this.doSearch(kw), this.SEARCH_DELAY);
   },
 
@@ -233,14 +233,14 @@ Page({
   setPriceBand(e) {
     const band = e.currentTarget.dataset.band || '';
     const next = this.data.priceBand === band ? '' : band;
-    this.setData({ priceBand: next, filterOn: !!(next || this.data.tag) });
+    this.setData({ priceBand: next, filterOn: !!(next || this.data.tag), loadingMore: false });
     this.doSearch(this.data.kw);
   },
 
   setTag(e) {
     const tag = e.currentTarget.dataset.tag || '';
     const next = this.data.tag === tag ? '' : tag;
-    this.setData({ tag: next, filterOn: !!(this.data.priceBand || next) });
+    this.setData({ tag: next, filterOn: !!(this.data.priceBand || next), loadingMore: false });
     this.doSearch(this.data.kw);
   },
 
@@ -259,7 +259,8 @@ Page({
     this.setData({
       searchStep: 'dishes',
       selHallName: hall.hallName,
-      total: this._hallResults.length
+      total: this._hallResults.length,
+      loadingMore: false
     });
     this.applyRendered(first, first.length < this._hallResults.length);
   },
@@ -339,7 +340,6 @@ Page({
     const gen = this._searchGen || 0;
     this.setData({ loadingMore: true }, () => {
       if (gen !== (this._searchGen || 0) || this.data.searchStep !== 'dishes' || this._hallResults !== all) {
-        if (this.data.loadingMore) this.setData({ loadingMore: false });
         return;
       }
       const batch = all.slice(start, start + this.SEARCH_PAGE);

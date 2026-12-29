@@ -68,6 +68,9 @@ Page({
   },
 
   onLoad() {
+    this._hidden = false;
+    this._unloaded = false;
+    this._refreshGen = 0;
     this.applyLayout();
     this._layoutOff = layout.onWindowResize(() => this.applyLayout());
   },
@@ -106,11 +109,16 @@ Page({
   },
 
   onHide() {
+    this._hidden = true;
     this.stopKpis();
   },
 
   onUnload() {
-    this.stopKpis();
+    this._unloaded = true;
+    if (this._kpiCancel) {
+      this._kpiCancel();
+      this._kpiCancel = null;
+    }
     if (this._layoutOff) {
       this._layoutOff();
       this._layoutOff = null;
@@ -118,6 +126,7 @@ Page({
   },
 
   onShow() {
+    this._hidden = false;
     this.applyLayout();
     if (typeof this.getTabBar === 'function' && this.getTabBar()) {
       const bar = this.getTabBar();
@@ -175,6 +184,7 @@ Page({
       this.data.month
     );
     const reduced = false;
+    const gen = (this._refreshGen = (this._refreshGen || 0) + 1);
     this.setData({
       periodLabel: view.periodLabel,
       canNextMonth: view.canNextMonth,
@@ -189,6 +199,12 @@ Page({
       budget,
       chartPlay: false
     }, () => {
+      if (this._unloaded || gen !== this._refreshGen) return;
+      if (this._hidden) {
+        this._kpiTarget = view.kpis;
+        this.snapKpis();
+        return;
+      }
       this.playKpis(view.kpis, reduced);
       this.setData({ chartPlay: true });
     });

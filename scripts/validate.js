@@ -1612,9 +1612,10 @@ function testSwipeRows() {
   const mod = { exports: {} };
   new Function('module', fs.readFileSync(path.join(root, 'pages/cart/swipe.wxs'), 'utf8'))(mod);
   const swipe = mod.exports;
-  const rows = [0, 1, 2].map(() => {
+  const rows = [0, 1, 2].map((i) => {
     const state = {};
-    return { x: 0, getDataset: () => ({ ww: 390 }), getState: () => state, setStyle(s) { this.x = Number(/-?\d+/.exec(s.transform)[0]); } };
+    const key = String(i);
+    return { x: 0, getDataset: () => ({ ww: 390, key }), getState: () => state, setStyle(s) { this.x = Number(/-?\d+/.exec(s.transform)[0]); } };
   });
   const page = { selectComponent: () => rows[0], callMethod() {} };
   const drag = (row, from, to) => {
@@ -1632,7 +1633,7 @@ function testSwipeRows() {
   drag(rows[2], 200, 300);
   assertEqual(rows[2].x, 0, 'dragging right closes the row');
   drag(rows[1], 300, 200);
-  swipe.closeRow(1, 0, page, rows[1]);
+  swipe.syncState({ seq: 1, keys: ['0', '1', '2'] }, { seq: 0, keys: ['0', '1', '2'] }, page, null);
   assert(rows[1].x === 0 && !rows[1].getState().open, 'rows close after 打卡已吃');
   const cartWxss = parseWxss(fs.readFileSync(path.join(root, 'pages/cart/cart.wxss'), 'utf8'));
   assert(!cartWxss.some((r) => r.selector === '.line.done' && r.decls.some((d) => d[0] === 'opacity')), 'eaten rows stay opaque so the actions underneath do not show through');
@@ -1946,7 +1947,8 @@ async function testAuditFixes(seed) {
 
   /* 11-15 源码与行为回归 */
   const statsJs = read('pages/stats/stats.js');
-  assert(/onHide\(\) \{\s*this\.stopKpis\(\);/.test(statsJs) && /onUnload\(\) \{\s*this\.stopKpis\(\);/.test(statsJs), 'stats cancels KPI tweens on hide and unload');
+  assert(/onHide\(\) \{\s*this\._hidden = true;\s*this\.stopKpis\(\);/.test(statsJs), 'stats snaps KPI tweens on hide');
+  assert(/onUnload\(\) \{\s*this\._unloaded = true;/.test(statsJs) && /this\._kpiCancel\(\)/.test(statsJs), 'stats cancels KPI tweens on unload without relying on a live page');
   assert(/kpiSpendText:[\s\S]*kpiTimes:[\s\S]*kpiAvgText:[\s\S]*kpiDailyText:/.test(statsJs), 'stats batches the four KPI values into one setData');
   assert(/clearBudget\(\) \{[\s\S]*keyboardHeight: 0/.test(statsJs), 'clearing the budget resets keyboard height');
 
@@ -1967,9 +1969,10 @@ async function testAuditFixes(seed) {
   const swipeMod = { exports: {} };
   new Function('module', read('pages/cart/swipe.wxs'))(swipeMod);
   const swipe = swipeMod.exports;
-  const rows = [0, 1].map(() => {
+  const rows = [0, 1].map((i) => {
     const state = {};
-    return { x: 0, getDataset: () => ({ ww: 390 }), getState: () => state, setStyle(s) { this.x = Number(/-?\d+/.exec(s.transform)[0]); } };
+    const key = String(i);
+    return { x: 0, getDataset: () => ({ ww: 390, key }), getState: () => state, setStyle(s) { this.x = Number(/-?\d+/.exec(s.transform)[0]); } };
   });
   const page = { selectComponent: () => rows[0], callMethod() {} };
   const drag = (row, from, to) => {
@@ -2110,6 +2113,42 @@ async function testPostAuditFixes(seed) {
     'switching period mid-tween keeps the tracked times near the on-screen value');
   statsSwitch.onUnload();
 
+  const deferPage = (page) => {
+    const raw = page.setData.bind(page);
+    const pending = [];
+    page.setData = function (patch, cb) {
+      raw(patch);
+      if (typeof cb === 'function') pending.push(cb);
+    };
+    page.flushSetData = function () {
+      while (pending.length) pending.shift().call(page);
+    };
+    page.pendingSetData = pending;
+    return page;
+  };
+
+  const statsHide = deferPage(mountPage('pages/stats/stats.js'));
+  statsHide.onShow();
+  assert(!statsHide._kpiCancel, 'deferred stats refresh has not started the KPI tween yet');
+  statsHide.onHide();
+  statsHide.flushSetData();
+  assert(!statsHide._kpiCancel, 'a refresh callback after onHide does not start a KPI tween');
+  assertEqual(statsHide.data.kpiSpendText, statsHide.data.kpis.spendText, 'hidden stats still snap to the final spend');
+  assertEqual(statsHide.data.kpiTimes, statsHide.data.kpis.times, 'hidden stats still snap to the final times');
+
+  const statsUnload = deferPage(mountPage('pages/stats/stats.js'));
+  statsUnload.onShow();
+  statsUnload.onUnload();
+  let unloadWrites = 0;
+  const unloadRaw = statsUnload.setData.bind(statsUnload);
+  statsUnload.setData = function (patch, cb) {
+    unloadWrites += 1;
+    return unloadRaw(patch, cb);
+  };
+  statsUnload.flushSetData();
+  assertEqual(unloadWrites, 0, 'an unloaded stats refresh callback does not call setData');
+  assert(!statsUnload._kpiCancel, 'an unloaded stats refresh callback does not start a KPI tween');
+
   /* 2. 搜索加载更多：延迟 setData 回调在换食堂或返回时必须丢弃 */
   resetStorage();
   store.resetCache();
@@ -2125,6 +2164,10 @@ async function testPostAuditFixes(seed) {
     page.flushSetData = function () {
       while (pending.length) pending.shift().call(page);
     };
+    page.flushOneSetData = function () {
+      if (pending.length) pending.shift().call(page);
+    };
+    page.pendingSetData = pending;
     return page;
   };
   const search = deferSetData(mountPage('pages/search/search.js'));
@@ -2157,12 +2200,29 @@ async function testPostAuditFixes(seed) {
   assertEqual(search.data.results.length, 0, 'going back during load-more does not append leftover dishes');
   assert(!search.data.loadingMore, 'going back during load-more clears loadingMore');
 
+  search.tapSearchHall({ detail: { hallId: hallA.hallId }, currentTarget: { dataset: {} } });
+  search.flushSetData();
+  search.loadMoreResults();
+  const staleLoad = search.pendingSetData.shift();
+  search.tapSearchHall({ detail: { hallId: hallB.hallId }, currentTarget: { dataset: {} } });
+  search.flushSetData();
+  search.loadMoreResults();
+  assert(search.data.loadingMore, 'the newly opened hall can start its own load-more');
+  staleLoad.call(search);
+  assert(search.data.loadingMore, 'a stale load-more callback does not clear the newer hall load');
+  assert(search.data.results.every((x) => x.hallId === hallB.hallId), 'the newer hall load is still scoped to the current hall');
+  search.flushSetData();
+  assert(!search.data.loadingMore, 'the current hall load-more finishes and clears loadingMore');
+  assert(search.data.results.length > 40 && search.data.results.every((x) => x.hallId === hallB.hallId),
+    'the current hall still appends only its own next page');
+
   /* 3. 清单删除 / 清理要递增 swipeSeq，并清掉失效的 openRow */
-  const cartJs = read('pages/cart/cart.js');
-  assert(/swipeDelete\(e\) \{\s*this\.setData\(\{ swipeSeq: this\.data\.swipeSeq \+ 1 \}\);/.test(cartJs),
-    'swipeDelete bumps swipeSeq before removing the row');
-  assert(/clearDone\(\) \{[\s\S]*this\.setData\(\{ swipeSeq: this\.data\.swipeSeq \+ 1 \}\);/.test(cartJs),
-    'clearDone bumps swipeSeq before removing eaten rows');
+  const cartWxml = read('pages/cart/cart.wxml');
+  assert(/prop="\{\{swipeState\}\}" change:prop="\{\{swipe\.syncState\}\}"/.test(cartWxml),
+    'cart keeps swipe sync on the always-mounted outer container');
+  assert(/data-key="\{\{item\.lineKey\}\}"/.test(cartWxml), 'cart rows expose lineKey for WXS open-row tracking');
+  assert(!/try\s*\{/.test(read('pages/cart/swipe.wxs')) && !/try\s*\{/.test(read('components/bottom-sheet/sheet.wxs')),
+    'WXS modules do not use try/catch');
 
   resetStorage();
   store.resetCache();
@@ -2178,18 +2238,28 @@ async function testPostAuditFixes(seed) {
   const seqBeforeDelete = cart.data.swipeSeq;
   cart.swipeDelete(tapOn({ dishid: plain.id, note: '', size: '', qty: 1 }));
   assertEqual(cart.data.swipeSeq, seqBeforeDelete + 1, 'swipeDelete increments swipeSeq');
+  assert(cart.data.swipeState.keys.indexOf(plain.id + '::') < 0, 'deleted lineKey leaves swipeState');
   store.toggleCartDone(other.id, '', '');
   cart.refresh(true);
   const seqBeforeClear = cart.data.swipeSeq;
   cart.clearDone();
   assertEqual(cart.data.swipeSeq, seqBeforeClear + 1, 'clearDone increments swipeSeq');
+  assertEqual((cart.data.swipeState.keys || []).length, 0, 'clearing the last eaten row publishes an empty key list');
+
+  store.addToCart(plain.id, '', 1);
+  cart.refresh(true);
+  const seqBeforeZero = cart.data.swipeSeq;
+  cart.adjust(tapOn({ dishid: plain.id, note: '', size: '', delta: -1 }));
+  assertEqual(cart.data.swipeSeq, seqBeforeZero + 1, 'reducing quantity to 0 bumps swipeSeq');
+  assertEqual((cart.data.swipeState.keys || []).length, 0, 'quantity-to-0 removes the lineKey from swipeState');
 
   const swipeMod = { exports: {} };
   new Function('module', read('pages/cart/swipe.wxs'))(swipeMod);
   const swipe = swipeMod.exports;
-  const rows = [0, 1].map(() => {
+  const rows = [0, 1].map((i) => {
     const state = {};
-    return { x: 0, getDataset: () => ({ ww: 390 }), getState: () => state, setStyle(s) { this.x = Number(/-?\d+/.exec(s.transform)[0]); } };
+    const key = String(i);
+    return { x: 0, getDataset: () => ({ ww: 390, key }), getState: () => state, setStyle(s) { this.x = Number(/-?\d+/.exec(s.transform)[0]); } };
   });
   const page = { selectComponent: () => rows[0], callMethod() {} };
   const drag = (row, from, to) => {
@@ -2203,16 +2273,91 @@ async function testPostAuditFixes(seed) {
   rows[0].getState = () => { throw new Error('detached'); };
   rows[0].setStyle = () => { throw new Error('detached'); };
   let staleThrew = false;
+  try {
+    swipe.syncState({ seq: 2, keys: ['1'] }, { seq: 1, keys: ['0', '1'] }, page, null);
+  } catch (err) { staleThrew = true; }
+  assert(!staleThrew, 'syncState drops a removed open row without touching the detached node');
   try { drag(rows[1], 300, 200); } catch (err) { staleThrew = true; }
   assert(!staleThrew, 'opening another row after a deleted swipe row does not touch the stale node');
   assertEqual(rows[1].x, -168, 'the next cart row still opens after openRow went stale');
-  swipe.closeRow(1, 0, page, rows[1]);
-  assertEqual(rows[1].x, 0, 'swipeSeq close still retracts the live row');
+  swipe.syncState({ seq: 3, keys: ['1'] }, { seq: 2, keys: ['1'] }, page, null);
+  assertEqual(rows[1].x, 0, 'swipeState seq change still retracts the live row');
+  drag(rows[1], 300, 200);
+  rows[1].getState = () => { throw new Error('detached'); };
+  rows[1].setStyle = () => { throw new Error('detached'); };
+  staleThrew = false;
+  try {
+    swipe.syncState({ seq: 4, keys: [] }, { seq: 3, keys: ['1'] }, page, null);
+  } catch (err) { staleThrew = true; }
+  assert(!staleThrew, 'empty cart list clears openRow without touching the last removed node');
+}
+
+function stripWxsNoise(src) {
+  let out = '';
+  let i = 0;
+  while (i < src.length) {
+    const c = src[i];
+    const n = src[i + 1];
+    if (c === '/' && n === '*') {
+      i += 2;
+      while (i < src.length && !(src[i] === '*' && src[i + 1] === '/')) i += 1;
+      i += 2;
+      out += ' ';
+      continue;
+    }
+    if (c === '/' && n === '/') {
+      i += 2;
+      while (i < src.length && src[i] !== '\n') i += 1;
+      continue;
+    }
+    if (c === '"' || c === "'") {
+      const q = c;
+      i += 1;
+      while (i < src.length) {
+        if (src[i] === '\\') { i += 2; continue; }
+        if (src[i] === q) { i += 1; break; }
+        i += 1;
+      }
+      out += '""';
+      continue;
+    }
+    out += c;
+    i += 1;
+  }
+  return out;
+}
+
+function listWxsFiles(dir, out) {
+  fs.readdirSync(dir).forEach((name) => {
+    if (name === 'node_modules' || name === '.git') return;
+    const full = path.join(dir, name);
+    const st = fs.statSync(full);
+    if (st.isDirectory()) listWxsFiles(full, out);
+    else if (/\.wxs$/.test(name)) out.push(full);
+  });
+  return out;
+}
+
+function testWxsSyntax() {
+  const files = listWxsFiles(root, []);
+  assert(files.length >= 2, 'repo still ships the cart and sheet WXS modules');
+  files.forEach((file) => {
+    const rel = path.relative(root, file);
+    const code = stripWxsNoise(fs.readFileSync(file, 'utf8'));
+    assert(!/\btry\b/.test(code), rel + ' does not use try');
+    assert(!/\bcatch\b/.test(code), rel + ' does not use catch');
+    assert(!/\bthrow\b/.test(code), rel + ' does not use throw');
+    assert(!/\blet\b/.test(code), rel + ' does not use let');
+    assert(!/\bconst\b/.test(code), rel + ' does not use const');
+    assert(!/=>/.test(code), rel + ' does not use arrow functions');
+    assert(code.indexOf('`') < 0, rel + ' does not use template literals');
+  });
 }
 
 async function main() {
   const seed = require('../data/seed');
   validateSeed(seed);
+  testWxsSyntax();
   testStore(seed);
   testStorageMigration(seed);
   testIndexes(seed);
