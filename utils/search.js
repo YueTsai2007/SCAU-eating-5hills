@@ -12,10 +12,24 @@ function storeApi() {
 
 function indexFor(d) {
   const store = storeApi();
-  if (d && store.peek && store.peek() === d) return store.getIndex();
-  if (cachedSource === d && cachedIndex) return cachedIndex;
+  if (d && store.peek && store.peek() === d) {
+    return store.ensureSearchIndex ? store.ensureSearchIndex() : store.getIndex();
+  }
+  if (cachedSource === d && cachedIndex && cachedIndex.searchRows) return cachedIndex;
   cachedSource = d;
   cachedIndex = store.buildIndex(d || {});
+  if (!cachedIndex.searchRows) {
+    const shopById = cachedIndex.shopById || {};
+    cachedIndex.searchRows = ((d && d.dishes) || []).map((x) => {
+      const shop = shopById[x.shopId];
+      return {
+        dish: x,
+        nameLower: String(x.name || '').toLowerCase(),
+        shopId: x.shopId,
+        hallId: shop ? shop.hallId : 0
+      };
+    });
+  }
   return cachedIndex;
 }
 

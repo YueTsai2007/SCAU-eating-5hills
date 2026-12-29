@@ -3,12 +3,27 @@ const sync = require('../../utils/sync');
 const format = require('../../utils/format');
 const motion = require('../../utils/motion');
 const share = require('../../utils/share');
+const layout = require('../../utils/layout');
 
 Page({
   data: {
     groups: [],
     count: 0,
-    doneCount: 0
+    doneCount: 0,
+    todoText: '',
+    swipeSeq: 0,
+    cartSplit: false,
+    layoutBp: 'phone',
+    windowWidth: 375
+  },
+
+  applyLayout() {
+    const data = layout.pageLayoutData();
+    this.setData({
+      cartSplit: data.cartSplit,
+      layoutBp: data.layoutBp,
+      windowWidth: data.windowWidth
+    });
   },
 
   onShareAppMessage() {
@@ -32,7 +47,13 @@ Page({
     };
   },
 
+  onLoad() {
+    this.applyLayout();
+    this._layoutOff = layout.onWindowResize(() => this.applyLayout());
+  },
+
   onShow() {
+    this.applyLayout();
     if (typeof this.getTabBar === 'function' && this.getTabBar()) {
       const bar = this.getTabBar();
       if (bar.data.selected !== 1) bar.setData({ selected: 1 });
@@ -40,10 +61,17 @@ Page({
     this.refresh();
     this.unsubscribe();
     this._unsub = getApp().subscribe(() => this.refresh(true));
+    this.syncBadge();
   },
 
   onHide() { this.unsubscribe(); },
-  onUnload() { this.unsubscribe(); },
+  onUnload() {
+    this.unsubscribe();
+    if (this._layoutOff) {
+      this._layoutOff();
+      this._layoutOff = null;
+    }
+  },
 
   unsubscribe() {
     if (this._unsub) {
@@ -64,10 +92,11 @@ Page({
     lines.forEach((l) => {
       let g = byShop[l.shopId];
       if (!g) {
-        g = { shopId: l.shopId, shopName: l.shopName, lines: [] };
+        g = { shopId: l.shopId, shopName: l.shopName, where: this.whereOf(l.shopId), lines: [] };
         byShop[l.shopId] = g;
         groups.push(g);
       }
+      const price = format.priceParts(format.yuan(l.price));
       g.lines.push({
         lineKey: l.dishId + ':' + (l.note || '') + ':' + (l.size || ''),
         dishId: l.dishId,
@@ -78,12 +107,29 @@ Page({
         noteText: l.note ? '(' + l.note + ')' : '',
         quantity: l.quantity,
         priceText: format.yuan(l.price),
+        priceInt: price.int,
+        priceDec: price.dec,
         done: !!l.done
       });
     });
     const count = d.cart.reduce((s, l) => s + l.quantity, 0);
     const doneCount = d.cart.filter((l) => l.done).reduce((s, l) => s + l.quantity, 0);
-    this.setData({ groups, count, doneCount });
+    const todoCents = d.cart.filter((l) => !l.done).reduce((s, l) => s + l.price * l.quantity, 0);
+    this.setData({ groups, count, doneCount, todoText: todoCents ? format.yuan(todoCents) : '' });
+    this.syncBadge();
+  },
+
+  /* 食堂 + 楼层：到了食堂照着清单找窗口 */
+  whereOf(shopId) {
+    const shop = store.shopById(shopId);
+    const hall = shop ? store.hallById(shop.hallId) : null;
+    if (!hall) return '';
+    return hall.name + (Array.isArray(hall.floors) && hall.floors.length >= 2 && shop.floor ? ' ' + shop.floor + '楼' : '');
+  },
+
+  syncBadge() {
+    const bar = typeof this.getTabBar === 'function' ? this.getTabBar() : null;
+    if (bar && bar.syncCart) bar.syncCart();
   },
 
   adjust(e) {
@@ -122,5 +168,23 @@ Page({
 
   goBrowse() {
     wx.switchTab({ url: '/pages/halls/halls' });
+  },
+
+  swipeEat(e) {
+    this.setData({ swipeSeq: this.data.swipeSeq + 1 });
+    const { dishid, note, size } = e.currentTarget.dataset;
+    const line = store.load().cart.find((l) =>
+      l.dishId === Number(dishid) && (l.note || '') === (note || '') && (l.size || '') === (size || ''));
+    if (line && line.done) return;
+    this.toggleDone(e);
+  },
+
+  swipeDelete(e) {
+    const { dishid, note, size, qty } = e.currentTarget.dataset;
+    sync.markLocalChange();
+    store.changeCartQuantity(Number(dishid), note, -Math.max(1, Number(qty) || 1), size);
+    motion.hapticLight();
+    this.refresh(true);
+    sync.scheduleSync();
   }
 });

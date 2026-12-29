@@ -63,9 +63,13 @@ Page({
   /* 添加店铺功能已移除 */
 
   openShop(e) {
-    const { id, name } = e.currentTarget.dataset;
+    const detail = (e.detail && e.detail.id) ? e.detail : ((e.currentTarget && e.currentTarget.dataset) || {});
     wx.navigateTo({
-      url: '/pages/shop/shop?shopId=' + id + '&name=' + encodeURIComponent(name)
+      url: '/pages/shop/shop?shopId=' + detail.id + '&name=' + encodeURIComponent(detail.name || '店铺')
     });
+  },
+
+  goHalls() {
+    wx.switchTab({ url: '/pages/halls/halls' });
   }
 });

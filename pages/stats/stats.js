@@ -1,5 +1,7 @@
 const store = require('../../utils/store');
 const statsUtil = require('../../utils/stats');
+const tween = require('../../utils/tween');
+const layout = require('../../utils/layout');
 
 Page({
   data: {
@@ -17,14 +19,68 @@ Page({
     empty: false,
     hasAny: false,
     budget: null,
-    budgetDraft: ''
+    budgetDraft: '',
+    showBudget: false,
+    chartPlay: false,
+    kpiSpendText: '¥0.00',
+    kpiTimes: 0,
+    kpiAvgText: '—',
+    kpiDailyText: '—',
+    statsBento: false,
+    layoutBp: 'phone',
+    noGlass: false,
+    keyboardHeight: 0,
+    trendActiveKey: ''
+  },
+
+  applyLayout() {
+    const data = layout.pageLayoutData();
+    this.setData({
+      statsBento: data.statsBento,
+      layoutBp: data.layoutBp,
+      noGlass: data.noGlass
+    });
+  },
+
+  onSheetKeyboard(e) {
+    const height = (e.detail && e.detail.height) || 0;
+    if (height !== this.data.keyboardHeight) this.setData({ keyboardHeight: height });
+  },
+
+  applyTrendLabels(trend, activeKey) {
+    return layout.thinTrendLabels(trend || [], {
+      todayKey: layout.todayKey(new Date()),
+      activeKey: activeKey || ''
+    });
+  },
+
+  tapTrendBar(e) {
+    const key = e.currentTarget.dataset.key || '';
+    const next = key === this.data.trendActiveKey ? '' : key;
+    this.setData({
+      trendActiveKey: next,
+      trend: this.applyTrendLabels(this.data.trend, next)
+    });
   },
 
   onShareAppMessage() {
     return { title: '华农食堂 · 饮食小账本', path: '/pages/stats/stats' };
   },
 
+  onLoad() {
+    this.applyLayout();
+    this._layoutOff = layout.onWindowResize(() => this.applyLayout());
+  },
+
+  onUnload() {
+    if (this._layoutOff) {
+      this._layoutOff();
+      this._layoutOff = null;
+    }
+  },
+
   onShow() {
+    this.applyLayout();
     if (typeof this.getTabBar === 'function' && this.getTabBar()) {
       const bar = this.getTabBar();
       if (bar.data.selected !== 2) bar.setData({ selected: 2 });
@@ -35,10 +91,13 @@ Page({
     const month = keep ? this.data.month : now.getMonth() + 1;
     if (year !== this.data.year || month !== this.data.month) this.setData({ year, month });
     this.refresh();
+    if (typeof this.getTabBar === 'function' && this.getTabBar() && this.getTabBar().syncCart) {
+      this.getTabBar().syncCart();
+    }
   },
 
   refresh(force) {
-    const rev = store.eatLogRevision();
+    const rev = store.eatLogRevision() + '@' + layout.todayKey(new Date());
     if (!force && this._ready && this._logRev === rev &&
         this._shownRange === this.data.range &&
         this._shownYear === this.data.year &&
@@ -76,19 +135,70 @@ Page({
       this.data.year,
       this.data.month
     );
+    const reduced = false;
     this.setData({
       periodLabel: view.periodLabel,
       canNextMonth: view.canNextMonth,
       kpis: view.kpis,
-      trend: view.trend,
+      trend: this.applyTrendLabels(view.trend, this.data.trendActiveKey),
       halls: view.halls,
       shops: view.shops,
       dishes: view.dishes,
       days: view.days,
       empty: view.empty,
       hasAny: view.hasAny,
-      budget
+      budget,
+      chartPlay: false
+    }, () => {
+      this.playKpis(view.kpis, reduced);
+      this.setData({ chartPlay: true });
     });
+  },
+
+  playKpis(kpis, reduced) {
+    if (this._kpiCancel) this._kpiCancel();
+    const spendTo = (kpis && kpis.spendCents != null) ? kpis.spendCents : this.parseYuan(kpis && kpis.spendText);
+    const timesTo = (kpis && kpis.times) || 0;
+    const avgTo = this.parseYuan(kpis && kpis.avgMealText);
+    const dailyTo = this.parseYuan(kpis && kpis.dailyAvgText);
+    const fromSpend = this._kpiSpend || 0;
+    const fromTimes = this._kpiTimes || 0;
+    const fromAvg = this._kpiAvg || 0;
+    const fromDaily = this._kpiDaily || 0;
+    const opts = { reducedMotion: reduced };
+    const c1 = tween.tweenNumber(fromSpend, spendTo, 200, (v) => {
+      this.setData({ kpiSpendText: tween.formatTweenMoney(v) });
+    }, opts);
+    const c2 = tween.tweenNumber(fromTimes, timesTo, 200, (v) => {
+      this.setData({ kpiTimes: Math.round(v) });
+    }, opts);
+    const c3 = tween.tweenNumber(fromAvg, avgTo, 200, (v) => {
+      this.setData({ kpiAvgText: kpis && kpis.avgMealText === '—' ? '—' : tween.formatTweenMoney(v) });
+    }, opts);
+    const c4 = tween.tweenNumber(fromDaily, dailyTo, 200, (v) => {
+      this.setData({ kpiDailyText: kpis && kpis.dailyAvgText === '—' ? '—' : tween.formatTweenMoney(v) });
+    }, opts);
+    this._kpiSpend = spendTo;
+    this._kpiTimes = timesTo;
+    this._kpiAvg = avgTo;
+    this._kpiDaily = dailyTo;
+    this._kpiCancel = () => { c1(); c2(); c3(); c4(); };
+  },
+
+  parseYuan(text) {
+    if (!text || text === '—') return 0;
+    const n = parseFloat(String(text).replace(/[¥,\s]/g, ''));
+    return isFinite(n) ? Math.round(n * 100) : 0;
+  },
+
+  openBudget() {
+    const saved = store.getPrefs().budget;
+    const cents = this.data.range === 'week' ? saved.weekCents : saved.monthCents;
+    this.setData({ showBudget: true, budgetDraft: cents ? String(cents / 100) : '' });
+  },
+
+  closeBudget() {
+    this.setData({ showBudget: false, keyboardHeight: 0 });
   },
 
   setRange(e) {
@@ -159,6 +269,7 @@ Page({
     if (this.data.range === 'week') prefs.budget.weekCents = cents;
     else prefs.budget.monthCents = cents;
     store.savePrefs(prefs);
+    this.setData({ showBudget: false, keyboardHeight: 0 });
     this.refresh(true);
   },
 
@@ -167,8 +278,12 @@ Page({
     if (this.data.range === 'week') prefs.budget.weekCents = 0;
     else prefs.budget.monthCents = 0;
     store.savePrefs(prefs);
-    this.setData({ budgetDraft: '' });
+    this.setData({ budgetDraft: '', showBudget: false });
     this.refresh(true);
+  },
+
+  goHalls() {
+    wx.switchTab({ url: '/pages/halls/halls' });
   }
 });
 

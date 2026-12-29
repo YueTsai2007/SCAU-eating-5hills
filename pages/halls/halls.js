@@ -8,6 +8,7 @@ const motion = require('../../utils/motion');
 const filters = require('../../utils/filters');
 const prefsUtil = require('../../utils/prefs');
 const share = require('../../utils/share');
+const layout = require('../../utils/layout');
 
 /* 疑似刷赞的店铺 id（仅排行榜展示标记，不影响计数与排序） */
 const SUSPECT_SHOPS = [171, 175];
@@ -68,11 +69,19 @@ Page({
     /* 今天吃什么：step = pick 选食堂 / spinning 抽签中 / result 结果 */
     /* 问候区收起状态：列表上滑时收起、回到顶部展开 */
     compact: false,
+    scrolled: false,
     listTop: 0,
     rnd: { show: false, leaving: false, step: 'pick', poolName: '', flashName: '', result: null },
     rndPrefs: prefsUtil.defaultPrefs().random,
     rndFiltersOpen: false,
-    rndEmpty: false
+    rndEmpty: false,
+    noGlass: false,
+    layoutWide: false,
+    layoutBp: 'phone'
+  },
+
+  applyLayout() {
+    this.setData(layout.pageLayoutData());
   },
 
   onShareAppMessage(res) {
@@ -96,7 +105,13 @@ Page({
     return { title: '华农食堂 · 六大食堂菜单随手查' };
   },
 
+  onLoad() {
+    this.applyLayout();
+    this._layoutOff = layout.onWindowResize(() => this.applyLayout());
+  },
+
   onShow() {
+    this.applyLayout();
     if (typeof this.getTabBar === 'function' && this.getTabBar()) {
       const bar = this.getTabBar();
       if (bar.data.selected !== 0) bar.setData({ selected: 0 });
@@ -105,6 +120,9 @@ Page({
     if (saved && saved !== this.data.hallId) this.setData({ hallId: saved });
     this.refresh();
     this.loadVotes();
+    if (typeof this.getTabBar === 'function' && this.getTabBar() && this.getTabBar().syncCart) {
+      this.getTabBar().syncCart();
+    }
     this.unsubscribe();
     this._unsub = getApp().subscribe(() => this.refresh(true));
   },
@@ -129,12 +147,17 @@ Page({
   onHide() {
     this.unsubscribe();
     this.stopSpin();
-    motion.clearTimer(this, '_rankExitTimer');
-    motion.clearTimer(this, '_rndExitTimer');
-    motion.clearTimer(this, '_pendingExitTimer');
+    if (this.data.rnd.step === 'spinning') this.setData({ 'rnd.step': 'pick' });
+    motion.finishExit(this, '_rankExitTimer');
+    motion.finishExit(this, '_rndExitTimer');
+    motion.finishExit(this, '_pendingExitTimer');
   },
   onUnload() {
     this.unsubscribe();
+    if (this._layoutOff) {
+      this._layoutOff();
+      this._layoutOff = null;
+    }
     this.stopSpin();
     motion.clearTimer(this, '_rankExitTimer');
     motion.clearTimer(this, '_rndExitTimer');
@@ -205,8 +228,11 @@ Page({
       floorId,
       shops,
       status: app.globalData.status,
-      conflict: app.globalData.conflict
+      conflict: app.globalData.conflict,
+      noGlass: !!app.globalData.noGlass
     });
+    const bar = typeof this.getTabBar === 'function' ? this.getTabBar() : null;
+    if (bar && bar.syncGlass) bar.syncGlass();
     shops.forEach((s, i) => {
       if (s.imageId && !store.localImage('shops', s.id)) {
         imagesUtil.resolve('shops', { id: s.id, imageId: s.imageId }).then((p) => {
@@ -233,7 +259,7 @@ Page({
   /* 强制列表回到顶部：scroll-top 相同值不会触发滚动，用两个近似 0 的值交替 */
   resetListTop() {
     const next = this.data.listTop === 0 ? 0.1 : 0;
-    this.setData({ listTop: next, compact: false });
+    this.setData({ listTop: next, compact: false, scrolled: false });
   },
 
   onListScroll(e) {
@@ -241,15 +267,19 @@ Page({
     this._lastListTop = top;
     /* 迟滞区间加大：>100px 收起、<60px 展开，避免临界点抖动与惯性停在中间卡住 */
     if (!this.data.compact && top > 100) {
-      this.setData({ compact: true });
+      this.setData({ compact: true, scrolled: true });
     } else if (this.data.compact && top < 60) {
-      this.setData({ compact: false });
+      this.setData({ compact: false, scrolled: false });
+    } else if (!this.data.scrolled && top > 24) {
+      this.setData({ scrolled: true });
+    } else if (this.data.scrolled && top < 12) {
+      this.setData({ scrolled: false });
     }
   },
 
   /* 到顶必然触发（120px 余量内）：无条件展开，绝不卡住 */
   onListTop() {
-    if (this.data.compact) this.setData({ compact: false });
+    if (this.data.compact || this.data.scrolled) this.setData({ compact: false, scrolled: false });
   },
 
   /* 兜底：手指松开时若已接近顶部，直接展开（防止惯性停在 10~60px 之间再也不触发 scroll 事件） */
@@ -286,7 +316,10 @@ Page({
   /* ----- 店铺 ----- */
 
   openShop(e) {
-    const { id, name, floor } = e.currentTarget.dataset;
+    const detail = (e.detail && e.detail.id) ? e.detail : (e.currentTarget && e.currentTarget.dataset) || {};
+    const id = detail.id;
+    const name = detail.name;
+    const floor = detail.floor;
     const f = this.data.showFloorBar ? (Number(floor) || 1) : 0;
     wx.navigateTo({
       url: '/pages/shop/shop?shopId=' + id + '&name=' + encodeURIComponent(name) + '&floor=' + f
@@ -294,7 +327,7 @@ Page({
   },
 
   askDelete(e) {
-    const id = Number(e.currentTarget.dataset.id);
+    const id = Number((e.detail && e.detail.id) || (e.currentTarget && e.currentTarget.dataset.id));
     const shop = this.data.shops.find((s) => s.id === id);
     if (shop) this.setData({ pending: { id: shop.id, name: shop.name }, pendingLeaving: false });
   },
@@ -372,6 +405,7 @@ Page({
     this.stopSpin();
     this._rndPool = [];
     const prefs = store.getPrefs();
+    motion.hapticLight();
     this.setData({
       rnd: { show: true, leaving: false, step: 'pick', poolName: '', flashName: '', result: null },
       rndPrefs: prefs.random,
@@ -445,20 +479,20 @@ Page({
     const pool = this._rndPool || [];
     if (!pool.length) return;
     this.setData({ 'rnd.step': 'spinning' });
+    const gaps = [45, 65, 95, 140, 210];
     let n = 0;
-    const total = 8;
     const tick = () => {
       n += 1;
-      if (n >= total) {
+      if (n > gaps.length) {
         this._spinTimer = null;
         const pick = pool[Math.floor(Math.random() * pool.length)];
         this.setData({ 'rnd.step': 'result', 'rnd.result': pick });
-        motion.hapticLight();
+        motion.hapticMedium();
         return;
       }
       const flash = pool[Math.floor(Math.random() * pool.length)];
       this.setData({ 'rnd.flashName': flash.name });
-      this._spinTimer = setTimeout(tick, 90 + n * 25);
+      this._spinTimer = setTimeout(tick, gaps[n - 1]);
     };
     tick();
   },

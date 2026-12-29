@@ -884,7 +884,11 @@ function testMiniProgramSources() {
     'pages/search/search.js', 'pages/shop/shop.js', 'pages/halls/halls.js',
     'pages/cart/cart.js', 'pages/profile/profile.js', 'app.js'
   ];
-  files.forEach((f) => {
+  files.concat([
+    'utils/tween.js', 'utils/windowing.js', 'utils/highlight.js', 'utils/recent.js', 'utils/layout.js',
+    'components/dish-row/index.js', 'components/shop-card/index.js', 'components/bottom-sheet/index.js',
+    'custom-tab-bar/index.js'
+  ]).forEach((f) => {
     const src = fs.readFileSync(path.join(root, f), 'utf8');
     assert(!/\brequire\(['"]fs['"]\)/.test(src), f + ' has no Node fs');
     assert(!/\bprocess\./.test(src), f + ' has no process API');
@@ -897,9 +901,17 @@ function testMiniProgramSources() {
   assert(/goBack/.test(searchWxml), 'search page has back button');
   const appJson = JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8'));
   assertEqual(appJson.lazyCodeLoading, 'requiredComponents', 'app.json enables lazyCodeLoading');
-  ['pages/halls/halls.wxml', 'pages/shop/shop.wxml', 'pages/shops/shops.wxml'].forEach((f) => {
+  assertEqual(appJson.resizable, true, 'app.json enables resizable for foldables and tablets');
+  assert(!appJson.renderer && !/"renderer"\s*:\s*"skyline"/.test(fs.readFileSync(path.join(root, 'app.json'), 'utf8')), 'Skyline renderer stays disabled');
+  ['components/shop-card/index.wxml', 'components/dish-row/index.wxml', 'pages/shop/shop.wxml'].forEach((f) => {
     const wxml = fs.readFileSync(path.join(root, f), 'utf8');
     assert(/lazy-load/.test(wxml), f + ' lazy-loads list images');
+    const fors = wxml.match(/wx:for="/g) || [];
+    const keys = wxml.match(/wx:key="/g) || [];
+    assert(keys.length >= fors.length, f + ' keeps wx:key on wx:for lists');
+  });
+  ['pages/halls/halls.wxml', 'pages/shops/shops.wxml', 'pages/search/search.wxml'].forEach((f) => {
+    const wxml = fs.readFileSync(path.join(root, f), 'utf8');
     const fors = wxml.match(/wx:for="/g) || [];
     const keys = wxml.match(/wx:key="/g) || [];
     assert(keys.length >= fors.length, f + ' keeps wx:key on wx:for lists');
@@ -918,15 +930,17 @@ function testMiniProgramSources() {
   const hallsWxml = fs.readFileSync(path.join(root, 'pages/halls/halls.wxml'), 'utf8');
   const shopWxml = fs.readFileSync(path.join(root, 'pages/shop/shop.wxml'), 'utf8');
   const tabWxml = fs.readFileSync(path.join(root, 'custom-tab-bar/index.wxml'), 'utf8');
-  assert(/hover-class="press-hover"/.test(hallsWxml), 'halls cards use unified press hover');
-  assert(/hover-class="press-hover"/.test(shopWxml), 'shop actions use unified press hover');
+  const shopCardWxml = fs.readFileSync(path.join(root, 'components/shop-card/index.wxml'), 'utf8');
+  const dishRowWxml = fs.readFileSync(path.join(root, 'components/dish-row/index.wxml'), 'utf8');
+  assert(/hover-class="press-hover"/.test(hallsWxml) || /hover-class="press-hover"/.test(shopCardWxml), 'halls cards use unified press hover');
+  assert(/hover-class="press-hover"/.test(shopWxml) || /hover-class="press-hover"/.test(dishRowWxml), 'shop actions use unified press hover');
   assert(/hover-class="press-hover"/.test(tabWxml), 'tab bar uses unified press hover');
   const motionSrc = fs.readFileSync(path.join(root, 'utils/motion.js'), 'utf8');
   assert(/wx\.vibrateShort\(\{\s*type:\s*'light'\s*\}\)/.test(motionSrc), 'haptic helper uses light vibrateShort');
   const shopJs = fs.readFileSync(path.join(root, 'pages/shop/shop.js'), 'utf8');
   const cartJs = fs.readFileSync(path.join(root, 'pages/cart/cart.js'), 'utf8');
   const hallsJs = fs.readFileSync(path.join(root, 'pages/halls/halls.js'), 'utf8');
-  assert(/hapticLight/.test(shopJs) && /hapticLight/.test(cartJs) && /hapticLight/.test(hallsJs), 'key actions trigger light haptic');
+  assert(/hapticLight/.test(shopJs) && /hapticLight/.test(cartJs) && (/hapticLight/.test(hallsJs) || /hapticMedium/.test(hallsJs)), 'key actions trigger light haptic');
   assert(/searching/.test(searchSrc) && /loadingMore/.test(searchSrc), 'search exposes loading and load-more states');
   const statsWxml = fs.readFileSync(path.join(root, 'pages/stats/stats.wxml'), 'utf8');
   assert(/本周/.test(statsWxml) && /本月/.test(statsWxml) && /全部/.test(statsWxml), 'stats page has week/month/all switcher');
@@ -959,7 +973,10 @@ function testMiniProgramSources() {
     ['pages/stats/stats.wxml', 'pages/stats/stats.js'],
     ['pages/profile/profile.wxml', 'pages/profile/profile.js'],
     ['pages/shops/shops.wxml', 'pages/shops/shops.js'],
-    ['custom-tab-bar/index.wxml', 'custom-tab-bar/index.js']
+    ['custom-tab-bar/index.wxml', 'custom-tab-bar/index.js'],
+    ['components/dish-row/index.wxml', 'components/dish-row/index.js'],
+    ['components/shop-card/index.wxml', 'components/shop-card/index.js'],
+    ['components/bottom-sheet/index.wxml', 'components/bottom-sheet/index.js']
   ];
   pages.forEach(([wxmlPath, jsPath]) => {
     const wxml = fs.readFileSync(path.join(root, wxmlPath), 'utf8');
@@ -979,7 +996,9 @@ function testMiniProgramSources() {
   const wxssFiles = [
     'app.wxss', 'pages/halls/halls.wxss', 'pages/shop/shop.wxss', 'pages/search/search.wxss',
     'pages/cart/cart.wxss', 'pages/stats/stats.wxss', 'pages/profile/profile.wxss',
-    'pages/shops/shops.wxss', 'custom-tab-bar/index.wxss'
+    'pages/shops/shops.wxss', 'custom-tab-bar/index.wxss',
+    'components/dish-row/index.wxss', 'components/shop-card/index.wxss',
+    'components/bottom-sheet/index.wxss'
   ];
   wxssFiles.forEach((f) => {
     const css = fs.readFileSync(path.join(root, f), 'utf8');
@@ -997,6 +1016,784 @@ function testMiniProgramSources() {
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
   assert(/每人每天一票/.test(readme), 'README describes daily voting');
   assert(!/一人一票/.test(readme), 'README no longer says one vote forever');
+  assert(/layout\.js/.test(readme), 'README mentions layout helper');
+}
+
+function parseJsonFile(rel) {
+  const raw = fs.readFileSync(path.join(root, rel), 'utf8');
+  return JSON.parse(raw);
+}
+
+function testPhaseComponents() {
+  ['dish-row', 'shop-card', 'bottom-sheet'].forEach((name) => {
+    const base = 'components/' + name + '/index';
+    ['js', 'json', 'wxml', 'wxss'].forEach((ext) => {
+      assert(fs.existsSync(path.join(root, base + '.' + ext)), name + ' has ' + ext);
+    });
+    const json = parseJsonFile(base + '.json');
+    assert(json.component === true, name + ' json marks component');
+    const js = fs.readFileSync(path.join(root, base + '.js'), 'utf8');
+    if (name === 'dish-row') {
+      assert(/pureDataPattern:\s*\/\^_\//.test(js), 'dish-row uses pureDataPattern /^_/');
+    }
+    const wxml = fs.readFileSync(path.join(root, base + '.wxml'), 'utf8');
+    const handlerRe = /\b(?:bind|catch)(?::)?[a-zA-Z]+="([A-Za-z_][A-Za-z0-9_]*)"/g;
+    let match;
+    while ((match = handlerRe.exec(wxml))) {
+      const declared = new RegExp(match[1] + '\\s*\\(|' + match[1] + '\\s*:');
+      assert(declared.test(js), name + ' handler ' + match[1] + ' exists');
+    }
+  });
+
+  const sheetWxml = fs.readFileSync(path.join(root, 'components/bottom-sheet/index.wxml'), 'utf8');
+  const sheetWxs = fs.readFileSync(path.join(root, 'components/bottom-sheet/sheet.wxs'), 'utf8');
+  assert(/<wxs\s+module="sheet"\s+src="\.\/sheet\.wxs"/.test(sheetWxml), 'bottom-sheet references sheet.wxs');
+  assert(/sheet\.touchstart/.test(sheetWxml) && /sheet\.touchmove/.test(sheetWxml) && /sheet\.touchend/.test(sheetWxml), 'bottom-sheet binds WXS touch handlers');
+  assert(/function touchstart/.test(sheetWxs) && /function touchmove/.test(sheetWxs) && /function touchend/.test(sheetWxs), 'sheet.wxs exports touch handlers');
+  assert(/module\.exports/.test(sheetWxs), 'sheet.wxs has module.exports');
+  assert(/64rpx/.test(fs.readFileSync(path.join(root, 'components/bottom-sheet/index.wxss'), 'utf8')), 'bottom-sheet grabber is 64rpx wide');
+  assert(/env\(safe-area-inset-bottom\)/.test(fs.readFileSync(path.join(root, 'components/bottom-sheet/index.wxss'), 'utf8')), 'bottom-sheet pads safe area');
+
+  const swipeWxs = fs.readFileSync(path.join(root, 'pages/cart/swipe.wxs'), 'utf8');
+  const cartWxml = fs.readFileSync(path.join(root, 'pages/cart/cart.wxml'), 'utf8');
+  assert(/<wxs\s+module="swipe"\s+src="\.\/swipe\.wxs"/.test(cartWxml), 'cart references swipe.wxs');
+  assert(/swipe\.touchstart/.test(cartWxml) && /swipe\.touchend/.test(cartWxml), 'cart binds WXS swipe handlers');
+  assert(/function touchstart/.test(swipeWxs) && /axis/.test(swipeWxs), 'swipe.wxs locks axis');
+  assert(/打卡已吃/.test(cartWxml) && /删除/.test(cartWxml), 'cart swipe reveals eat and delete actions');
+
+  const shopWxml = fs.readFileSync(path.join(root, 'pages/shop/shop.wxml'), 'utf8');
+  const shopWxss = fs.readFileSync(path.join(root, 'pages/shop/shop.wxss'), 'utf8');
+  assert(/position:\s*sticky/.test(shopWxss), 'shop category bar is sticky');
+  assert(/dish-row/.test(shopWxml), 'shop page uses dish-row component');
+  assert(/bottom-sheet/.test(shopWxml), 'shop page uses bottom-sheet');
+
+  const appJson = parseJsonFile('app.json');
+  assert(!appJson.renderer && !/"renderer"\s*:\s*"skyline"/.test(fs.readFileSync(path.join(root, 'app.json'), 'utf8')), 'Skyline renderer stays disabled');
+  const appWxss = fs.readFileSync(path.join(root, 'app.wxss'), 'utf8');
+  assert(/--bg-page/.test(appWxss) && /--accent/.test(appWxss) && /--glass-bg/.test(appWxss), 'app.wxss defines design tokens');
+  assert(/backdrop-filter:\s*blur\(18px\)/.test(appWxss) || /backdrop-filter:\s*blur\(18px\)/.test(fs.readFileSync(path.join(root, 'custom-tab-bar/index.wxss'), 'utf8') + fs.readFileSync(path.join(root, 'components/bottom-sheet/index.wxss'), 'utf8')), 'floating chrome has liquid glass blur');
+  const dishWxss = fs.readFileSync(path.join(root, 'components/dish-row/index.wxss'), 'utf8');
+  const cardWxss = fs.readFileSync(path.join(root, 'components/shop-card/index.wxss'), 'utf8');
+  assert(!/backdrop-filter/.test(dishWxss) && !/backdrop-filter/.test(cardWxss), 'list cards do not use backdrop-filter');
+  const tabWxss = fs.readFileSync(path.join(root, 'custom-tab-bar/index.wxss'), 'utf8');
+  const shopWxssGlass = fs.readFileSync(path.join(root, 'pages/shop/shop.wxss'), 'utf8');
+  const searchWxssGlass = fs.readFileSync(path.join(root, 'pages/search/search.wxss'), 'utf8');
+  assert(/--glass-bg-blur:\s*rgba\(255,\s*255,\s*255,\s*0\.76\)/.test(appWxss), 'app.wxss keeps 76% liquid glass fill');
+  assert(/@supports \(\(backdrop-filter: blur\(1px\)\) or \(-webkit-backdrop-filter: blur\(1px\)\)\)/.test(appWxss), 'app.wxss gates glass behind backdrop-filter support');
+  assert(/background:\s*var\(--glass-bg-blur/.test(appWxss), 'supported glass uses the translucent token');
+  assert(/\.no-glass/.test(appWxss), 'app.wxss exposes no-glass downgrade');
+  [tabWxss, shopWxssGlass, searchWxssGlass].forEach((css, i) => {
+    const name = ['tab-bar', 'shop category', 'search bar'][i];
+    assert(/@supports/.test(css) && /0\.76/.test(css), name + ' restores translucent glass when blur is supported');
+    assert(!/background:\s*rgba\(255,\s*255,\s*255,\s*0\.96\)/.test(css), name + ' no longer hard-overrides glass with 96% white');
+  });
+  const sheetWxss = fs.readFileSync(path.join(root, 'components/bottom-sheet/index.wxss'), 'utf8');
+  assert(!/120rpx/.test(sheetWxss), 'bottom-sheet no longer reserves a dead tab-bar gap');
+  assert(/max-width:\s*520px/.test(sheetWxss), 'bottom-sheet centers as a 520px card on wide screens');
+  assert(/width:\s*520px/.test(tabWxss) && /max-width:\s*520px/.test(tabWxss), 'tab bar becomes a centered 520px pill on wide screens');
+  const hallsWxss = fs.readFileSync(path.join(root, 'pages/halls/halls.wxss'), 'utf8');
+  assert(/@media \(min-width:\s*600px\)/.test(hallsWxss) && /repeat\(2, minmax\(0, 1fr\)\)/.test(hallsWxss), 'halls uses a 2-column shop grid on foldables');
+  assert(/@media \(min-width:\s*900px\)/.test(hallsWxss) && /repeat\(3, minmax\(0, 1fr\)\)/.test(hallsWxss), 'halls uses a 3-column shop grid on tablets');
+  assert(/max-width:\s*1120px/.test(hallsWxss), 'halls workspace is capped at 1120px');
+  assert(/@media \(min-width:\s*720px\)/.test(shopWxssGlass) && /shop-split/.test(shopWxssGlass), 'shop page switches to master-detail on wide screens');
+  const statsWxssWide = fs.readFileSync(path.join(root, 'pages/stats/stats.wxss'), 'utf8');
+  assert(/@media \(min-width:\s*680px\)/.test(statsWxssWide) && /stats-bento/.test(statsWxssWide), 'stats page uses a bento dashboard on wide screens');
+  const cartWxssWide = fs.readFileSync(path.join(root, 'pages/cart/cart.wxss'), 'utf8');
+  assert(/@media \(min-width:\s*720px\)/.test(cartWxssWide) && /cart-split/.test(cartWxssWide), 'cart page uses a split summary layout on wide screens');
+  assert(/@media \(min-width:\s*640px\)/.test(searchWxssGlass) && /@media \(min-width:\s*960px\)/.test(searchWxssGlass), 'search results use 2/3 column grids on wide screens');
+  assert(/@media \(max-width:\s*360px\)/.test(appWxss), 'app.wxss polishes compact phones');
+  assert(/@media \(min-width:\s*600px\)/.test(appWxss) && /font-size:\s*15px/.test(appWxss), 'wide viewports pin type to px instead of overscaled rpx');
+  const swipeWxsEdge = fs.readFileSync(path.join(root, 'pages/cart/swipe.wxs'), 'utf8');
+  assert(/startX <= 24/.test(swipeWxsEdge) && /ww - 24/.test(swipeWxsEdge), 'cart swipe ignores 24px screen-edge starts');
+  const dishRowWxmlErr = fs.readFileSync(path.join(root, 'components/dish-row/index.wxml'), 'utf8');
+  assert(/binderror="onImageError"/.test(dishRowWxmlErr), 'dish images fall back after load errors');
+  const likesSrc = fs.readFileSync(path.join(root, 'utils/likes.js'), 'utf8');
+  const feedbackSrc = fs.readFileSync(path.join(root, 'utils/feedback.js'), 'utf8');
+  const menuSyncSrc = fs.readFileSync(path.join(root, 'utils/menuSync.js'), 'utf8');
+  assert(/withTimeout/.test(likesSrc) && /withTimeout/.test(feedbackSrc) && /withTimeout/.test(menuSyncSrc), 'cloud helpers use short client timeouts');
+}
+
+function testTweenHelper() {
+  const tween = require('../utils/tween');
+  const seen = [];
+  tween.tweenNumber(0, 10, 0, (v) => seen.push(v), { reducedMotion: false });
+  assertEqual(seen[seen.length - 1], 10, '0-duration tween jumps to final value');
+
+  const neg = [];
+  tween.tweenNumber(-4, 0, 0, (v) => neg.push(v));
+  assertEqual(neg[0], 0, 'negative to zero lands on zero');
+
+  const skipped = [];
+  tween.tweenNumber(3, 9, 200, (v) => skipped.push(v), { reducedMotion: true });
+  assertEqual(skipped.length, 1, 'reduced-motion skip emits a single update');
+  assertEqual(skipped[0], 9, 'reduced-motion skip lands on final value');
+
+  let finalVal = null;
+  const cancel = tween.tweenNumber(1.5, 8.25, 200, (v, p) => {
+    if (p >= 1) finalVal = v;
+  }, {
+    reducedMotion: false,
+    now: (() => { let t = 0; return () => { t += 200; return t; }; })(),
+    schedule: (fn) => { fn(); return 1; },
+    cancel: () => {}
+  });
+  cancel();
+  assertEqual(finalVal, 8.25, 'tween final value is exact');
+}
+
+function testLazySearchAndWindow(seed) {
+  resetStorage();
+  const store = reload('../utils/store');
+  store.resetCache();
+  store.init();
+  store.load();
+  assert(!store.searchIndexReady(), 'cold start does not build lowercase search rows');
+  const light = store.getIndex();
+  assert(light.shopById && light.dishById && !light.searchRows, 'startup index stays lightweight');
+  const warmed = store.ensureSearchIndex();
+  assert(warmed.searchRows && warmed.searchRows.length === store.load().dishes.length, 'ensureSearchIndex builds one row per dish');
+  assert(store.searchIndexReady(), 'search index marked ready after first build');
+
+  const { searchDishes } = require('../utils/search');
+  const formatYuan = (cents) => '¥' + (cents / 100).toFixed(2);
+  const eager = searchDishes(seed, '肉', formatYuan);
+  store.resetCache();
+  store.load();
+  const lazy = searchDishes(store.load(), '肉', formatYuan);
+  assertEqual(lazy.results.length, eager.results.length, 'lazy search index keeps the same 肉 match count');
+  assertEqual(lazy.searchHalls.length, eager.searchHalls.length, 'lazy search index keeps hall grouping');
+
+  const windowing = require('../utils/windowing');
+  assert(!windowing.shouldWindow(120), '120 items stay fully rendered');
+  assert(windowing.shouldWindow(121), 'lists above 120 enable windowing');
+  const items = [];
+  for (let i = 0; i < 130; i++) items.push({ key: 'k' + i });
+  const chunks = windowing.chunkList(items, 40);
+  assertEqual(chunks.length, 4, '130 items split into 4 chunks of 40');
+  assert(chunks[0].visible && chunks[2].visible && !chunks[3].visible, 'initial window keeps the first chunks visible');
+  const moved = windowing.applyVisibility(chunks, [3]);
+  assert(windowing.applyVisibility(moved, [])[3].visible, 'no visibility report keeps the current chunks open');
+  assert(moved[3].visible && moved[2].visible && !moved[0].visible, 'windowing keeps neighbors and collapses far chunks');
+  assertEqual(windowing.flattenVisible(moved).length, moved.filter((c) => c.visible).reduce((s, c) => s + c.count, 0), 'visible flatten matches visible chunks');
+}
+
+/** 拆成 { media, selector, decls } 列表；@supports 视同基础规则，@keyframes 跳过。 */
+function parseWxss(css) {
+  const rules = [];
+  const src = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const walk = (text, media) => {
+    let i = 0;
+    while (i < text.length) {
+      const open = text.indexOf('{', i);
+      if (open < 0) return;
+      let depth = 1;
+      let end = open + 1;
+      while (end < text.length && depth) {
+        if (text[end] === '{') depth++;
+        if (text[end] === '}') depth--;
+        end++;
+      }
+      const head = text.slice(i, open).trim();
+      const body = text.slice(open + 1, end - 1);
+      if (/^@media/.test(head)) walk(body, head);
+      else if (/^@supports/.test(head)) walk(body, media);
+      else if (head[0] !== '@') {
+        head.split(',').forEach((selector) => {
+          rules.push({ media, selector: selector.trim(), decls: body.split(';').map((d) => d.split(':').map((x) => x.trim())).filter((d) => d.length === 2) });
+        });
+      }
+      i = end;
+    }
+  };
+  walk(src, '');
+  return rules;
+}
+
+function wxssFiles() {
+  const out = ['app.wxss', 'custom-tab-bar/index.wxss'];
+  ['pages', 'components'].forEach((dir) => {
+    fs.readdirSync(path.join(root, dir)).forEach((name) => {
+      fs.readdirSync(path.join(root, dir, name)).filter((f) => /\.wxss$/.test(f)).forEach((f) => out.push(dir + '/' + name + '/' + f));
+    });
+  });
+  return out;
+}
+
+/** 1024px 平板上 1rpx≈1.37px：基础规则里偏大的 rpx 必须在宽屏断点里有同类名、同属性的 px 覆盖。 */
+function testWideScreenStyles() {
+  const LARGE = { 'font-size': 20, width: 60, height: 60, 'min-height': 60, padding: 20, margin: 20, gap: 16 };
+  const familyOf = (prop) => prop.replace(/^(padding|margin)-.*/, '$1');
+  const classOf = (selector) => {
+    const last = selector.split(/[\s>+~]+/).pop();
+    const m = last.match(/\.[\w-]+/);
+    return m && !/::/.test(last) ? m[0] : '';
+  };
+  const markup = wxssFiles().map((f) => path.join(root, f.replace(/\.wxss$/, '.wxml'))).filter((f) => fs.existsSync(f)).map((f) => fs.readFileSync(f, 'utf8')).join('\n');
+  /* 食堂侧栏在 >=600px 整体隐藏，不需要 px 覆盖 */
+  const HIDDEN_WIDE = ['.side', '.side-tail', '.side-item', '.side-name'];
+  const isUsed = (cls) => HIDDEN_WIDE.indexOf(cls) < 0 && markup.indexOf(cls.slice(1)) >= 0;
+  const files = wxssFiles().map((file) => ({ file, rules: parseWxss(fs.readFileSync(path.join(root, file), 'utf8')) }));
+  const wideOf = (rules) => {
+    const map = {};
+    rules.filter((r) => /min-width:\s*(600|640|680)px/.test(r.media)).forEach((r) => {
+      r.decls.forEach(([prop, value]) => {
+        if (!/rpx/.test(value)) map[classOf(r.selector) + '|' + familyOf(prop)] = true;
+      });
+    });
+    return map;
+  };
+  const shared = wideOf([].concat(...files.filter((f) => !/^pages\//.test(f.file)).map((f) => f.rules)));
+  const missing = [];
+  files.forEach(({ file, rules }) => {
+    const own = wideOf(rules);
+    rules.filter((r) => !r.media).forEach((r) => {
+      r.decls.forEach(([prop, value]) => {
+        const family = familyOf(prop);
+        const limit = LARGE[family];
+        const max = Math.max(0, ...(value.match(/[\d.]+(?=rpx)/g) || []).map(Number));
+        const cls = classOf(r.selector);
+        if (!limit || max < limit || !cls || !isUsed(cls)) return;
+        if (!own[cls + '|' + family] && !shared[cls + '|' + family]) missing.push(file + ' ' + r.selector + ' { ' + prop + ': ' + value + ' }');
+      });
+    });
+    rules.forEach((r) => r.decls.filter((d) => d[0] === 'grid-template-columns').forEach((d) => {
+      assert(!/1fr/.test(d[1].replace(/minmax\(0, 1fr\)/g, '')), file + ' ' + r.selector + ' grid tracks use minmax(0, 1fr)');
+    }));
+  });
+  assert(parseWxss(fs.readFileSync(path.join(root, 'pages/halls/halls.wxss'), 'utf8')).some((r) => /min-width:\s*600px/.test(r.media) && r.selector === '.side' && r.decls.some((d) => d[0] === 'display' && d[1] === 'none')), 'halls sidebar is hidden on wide screens');
+  assert(!missing.length, 'large rpx values have px overrides on wide screens:\n  ' + missing.join('\n  '));
+
+  const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+  const tabRules = parseWxss(read('custom-tab-bar/index.wxss')).filter((r) => /min-width/.test(r.media));
+  assert(tabRules.some((r) => r.decls.some((d) => d[0] === 'overflow' && d[1] === 'visible')), 'wide tab bar pill does not clip the cart badge');
+  const shopWxml = read('pages/shop/shop.wxml');
+  assert(/scroll-x="\{\{!shopSplit\}\}"/.test(shopWxml) && /scroll-y="\{\{shopSplit\}\}"/.test(shopWxml), 'shop categories scroll vertically in the split layout');
+  assert(/shopSplit \? '' : [^}]*navPadRight/.test(shopWxml), 'shop sidebar title ignores the capsule inset in the split layout');
+}
+
+function testLayoutHelpers() {
+  const windowing = require('../utils/windowing');
+  assertEqual(windowing.placeholderHeight(42, 390), 42 * windowing.ROW_RPX + 'rpx', 'phone placeholder is one column in rpx');
+  assertEqual(windowing.placeholderHeight(42, 768), 21 * 82 + 'px', 'two-column placeholder counts rows');
+  assertEqual(windowing.placeholderHeight(41, 1024), 14 * 82 + 'px', 'three-column placeholder rounds rows up');
+
+  const layout = require('../utils/layout');
+  assertEqual(layout.breakpointOf(320), 'compact', '<=360px is compact');
+  assertEqual(layout.breakpointOf(360), 'compact', '360px stays compact');
+  assertEqual(layout.breakpointOf(361), 'phone', '361px is phone');
+  assertEqual(layout.breakpointOf(599), 'phone', '599px is phone');
+  assertEqual(layout.breakpointOf(600), 'foldable', '600px is foldable');
+  assertEqual(layout.breakpointOf(899), 'foldable', '899px is foldable');
+  assertEqual(layout.breakpointOf(900), 'tablet', '900px is tablet');
+
+  const metrics = layout.getNavMetrics();
+  assert(metrics.statusBarHeight >= 20, 'capsule metrics fall back to a safe status bar');
+  assert(metrics.navBarHeight >= 32, 'capsule metrics fall back to a safe nav height');
+  assert(metrics.capsuleRightPad >= 12, 'capsule metrics reserve right-side clearance');
+  assert(metrics.menuButton && metrics.menuButton.width, 'menu button fallback has a width');
+
+  assert(!layout.shouldDowngradeGlass({ benchmarkLevel: -1 }), 'unknown benchmark keeps glass');
+  assert(!layout.shouldDowngradeGlass({ benchmarkLevel: 0 }), 'zero benchmark keeps glass');
+  assert(layout.shouldDowngradeGlass({ benchmarkLevel: 10 }), 'low benchmark downgrades glass');
+  assert(!layout.shouldDowngradeGlass({ benchmarkLevel: 20 }), 'benchmark 20 keeps glass');
+  assert(!layout.shouldDowngradeGlass({ benchmarkLevel: 35 }), 'high benchmark keeps glass');
+
+  const monthBars = [];
+  for (let day = 1; day <= 31; day++) {
+    const spend = day === 12 ? 4800 : 800 + day * 10;
+    monthBars.push({
+      key: '2026-12-' + (day < 10 ? '0' + day : '' + day),
+      label: String(day),
+      spendCents: spend,
+      valueText: '¥' + (spend / 100).toFixed(2),
+      peak: day === 12
+    });
+  }
+  const thinned = layout.thinTrendLabels(monthBars, { todayKey: '2026-12-29' });
+  const shown = thinned.filter((b) => b.showValue);
+  assert(shown.length < 31, 'dense month trend thins value labels');
+  assert(shown.length <= 12, 'dense month trend keeps a sparse label set');
+  assert(thinned[11].showValue, 'peak bar keeps its value label');
+  assert(thinned[28].showValue, 'today bar keeps its value label');
+  const tapped = layout.thinTrendLabels(monthBars, { todayKey: '2026-12-29', activeKey: '2026-12-08' });
+  assert(tapped[7].active && tapped[7].showValue, 'tapped bar stays labeled');
+  const labelGap = (bars) => {
+    const at = bars.map((b, i) => (b.showValue ? i : -1)).filter((i) => i >= 0);
+    return Math.min(...at.slice(1).map((n, i) => n - at[i]));
+  };
+  for (let peak = 0; peak < 31; peak++) {
+    const bars = monthBars.map((b, i) => Object.assign({}, b, { peak: i === peak }));
+    for (let tap = -1; tap < 31; tap++) {
+      const res = layout.thinTrendLabels(bars, { todayKey: '2026-12-29', activeKey: tap < 0 ? '' : bars[tap].key });
+      if (labelGap(res) < layout.TREND_LABEL_GAP || (tap >= 0 && !res[tap].showValue) || (tap < 0 && !res[peak].showValue)) {
+        assert(false, 'trend labels collide or drop priority: peak ' + peak + ', tapped ' + tap);
+      }
+    }
+  }
+  assert(labelGap(thinned) >= layout.TREND_LABEL_GAP, 'trend value labels keep a safe distance');
+  const weekBars = [];
+  for (let i = 0; i < 7; i++) {
+    weekBars.push({ key: 'w' + i, valueText: '¥1.00', spendCents: 100, peak: i === 3 });
+  }
+  assert(layout.thinTrendLabels(weekBars).every((b) => b.showValue), 'week trend keeps every value label');
+
+}
+
+function testHighlightAndRecent() {
+  const highlight = require('../utils/highlight');
+  const recent = require('../utils/recent');
+  const segs = highlight.splitHighlight('招牌猪脚饭', '猪脚');
+  assertEqual(segs.length, 3, 'highlight splits prefix match suffix');
+  assertEqual(segs[1].text, '猪脚', 'highlight middle segment is the keyword');
+  assert(segs[1].hit, 'keyword segment is marked hit');
+  const none = highlight.splitHighlight('肠粉', '牛肉');
+  assertEqual(none.length, 1, 'no match stays a single segment');
+  assert(!none[0].hit, 'no match is not highlighted');
+  const ci = highlight.splitHighlight('Beef饭', 'beef');
+  assert(ci.some((s) => s.hit && s.text === 'Beef'), 'highlight is case-insensitive');
+
+  let list = recent.pushRecent([], '烧腊');
+  list = recent.pushRecent(list, '肠粉');
+  list = recent.pushRecent(list, '烧腊');
+  assertEqual(list[0], '烧腊', 'recent search moves repeated keyword to front');
+  assertEqual(list.length, 2, 'recent search deduplicates');
+  for (let i = 0; i < 10; i++) list = recent.pushRecent(list, '词' + i);
+  assertEqual(list.length, 8, 'recent search keeps at most 8 items');
+  assertEqual(recent.clearRecent().length, 0, 'clear recent returns empty list');
+  assert(recent.CAMPUS_PILLS.indexOf('麻辣烫') >= 0, 'campus pills include 麻辣烫');
+}
+
+/** 在内存里运行真实页面代码：setData 直接写 data，不渲染。 */
+function mountPage(file, query) {
+  let def;
+  global.Page = (d) => { def = d; };
+  reload('../' + file);
+  const page = Object.assign({}, def, {
+    data: JSON.parse(JSON.stringify(def.data)),
+    setData(patch, cb) {
+      Object.keys(patch).forEach((key) => {
+        const parts = key.replace(/\[(\d+)\]/g, '.$1').split('.');
+        let cur = this.data;
+        parts.slice(0, -1).forEach((p) => { cur = cur[p]; });
+        cur[parts[parts.length - 1]] = patch[key];
+      });
+      if (cb) cb.call(this);
+    },
+    selectComponent() { return null; }
+  });
+  if (page.onLoad) page.onLoad(query || {});
+  return page;
+}
+
+const tapOn = (dataset) => ({ currentTarget: { dataset }, detail: {} });
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function testStoreRegressions(seed) {
+  const store = require('../utils/store');
+  const fresh = () => { resetStorage(); store.resetCache(); store.init(); store.load(); };
+  const plain = seed.dishes.find((d) => d.price && !d.sizes);
+
+  fresh();
+  store.changeCartQuantity(plain.id, '', 1);
+  store.toggleCartDone(plain.id, '', '');
+  store.addToCart(plain.id, '', 1);
+  assertEqual(store.loadEatLogs()[0].priceCents, plain.price, 'adding an eaten dish again keeps the old record amount');
+  assert(store.load().cart.length === 1 && !store.load().cart[0].done && store.load().cart[0].quantity === 1, 'adding an eaten dish again creates a fresh uneaten line');
+  store.addToCart(plain.id, '', 2);
+  assertEqual(store.cartCountOfDish(plain.id), 3, 'adding an uneaten dish accumulates');
+  store.toggleCartDone(plain.id, '', '');
+  assertEqual(store.loadEatLogs().length, 2, 'the second meal gets its own record');
+  store.rateEatLog(store.load().cart[0].eatLogId, 5);
+  store.changeCartQuantity(plain.id, '', 1);
+  assertEqual(store.loadEatLogs().map((l) => l.priceCents).join(), [plain.price, plain.price * 4].join(), 'quantity change only touches the record of its own line');
+
+  fresh();
+  const maxDish = Math.max(...seed.dishes.map((d) => d.id));
+  const upgrade = (version, extra) => store.applyRemoteMenu({ version, halls: seed.halls, shops: seed.shops, dishes: seed.dishes.concat(extra) });
+  const mine = store.addDish(1, '自加菜', '推荐', '', 1200);
+  assert(mine >= store.CUSTOM_ID_BASE, 'new custom dishes use the reserved id range');
+  assertEqual(store.exportSeed().dishes.find((d) => d.name === '自加菜').id, maxDish + 1, 'exportSeed renumbers custom dishes after the official ids');
+
+  /* 旧版本留下的自加菜编号紧跟官方 id，升级时会被官方新菜占用 */
+  const legacyId = maxDish + 1;
+  fresh();
+  storage.hc_data = Object.assign({}, storage.hc_data, {
+    customDishes: [{ id: legacyId, shopId: 1, name: '自加菜', category: '推荐', price: 1200, custom: true }],
+    cart: [{ dishId: legacyId, shopId: 1, dishName: '自加菜', price: 1200, quantity: 2, note: '', size: '' }],
+    prefs: { favDishes: [legacyId], notes: { shops: {}, dishes: { [legacyId]: '少盐' } } }
+  });
+  storage.hc_images = { ['dishes/' + legacyId]: '/local/a.jpg' };
+  storage.hc_eatlog = [{ id: 1, dishId: legacyId, name: '自加菜', priceCents: 1200, date: '2026-12-01' }];
+  store.resetCache();
+  upgrade(seed.version + 1, [{ id: legacyId, shopId: 2, name: '官方新菜', category: '推荐', price: 2000 }]);
+  const kept = store.load().dishes.find((d) => d.name === '自加菜');
+  assert(kept && kept.id >= store.CUSTOM_ID_BASE && kept.custom, 'custom dish survives an official id clash');
+  assertEqual(store.dishById(legacyId).name, '官方新菜', 'official dish keeps its id after a clash');
+  assert(store.load().cart[0].dishId === kept.id && store.load().cart[0].dishName === '自加菜', 'cart follows the moved custom dish');
+  assert(store.getPrefs().favDishes[0] === kept.id && store.getPrefs().notes.dishes[kept.id] === '少盐', 'favorites and notes follow the moved custom dish');
+  assertEqual(store.localImage('dishes', kept.id), '/local/a.jpg', 'local image follows the moved custom dish');
+  assertEqual(store.loadEatLogs()[0].dishId, kept.id, 'eat log follows the moved custom dish');
+  store.resetCache();
+  assertEqual(store.load().dishes.filter((d) => d.name === '自加菜').length, 1, 'moved custom dish stays stable after reload');
+
+  upgrade(seed.version + 2, [{ id: legacyId, shopId: 2, name: '官方新菜', category: '推荐', price: 2000 }, { id: legacyId + 1, shopId: 1, name: '自加菜', category: '推荐', price: 1200 }]);
+  assertEqual(store.load().dishes.filter((d) => d.name === '自加菜').length, 1, 'a custom dish adopted by the official menu is not duplicated');
+  assertEqual(store.load().cart[0].dishId, legacyId + 1, 'cart moves to the adopted official dish');
+
+  resetStorage();
+  storage.hc_data = { seedVersion: seed.version - 1, halls: seed.halls, shops: seed.shops.slice(0, -3), dishes: seed.dishes.slice(0, -50), cart: [], orders: [] };
+  store.resetCache();
+  assertEqual(store.load().shops.length, seed.shops.length, 'legacy upgrade shows newly added official shops');
+  assertEqual(store.load().dishes.length, seed.dishes.length, 'legacy upgrade shows newly added official dishes');
+  storage.hc_data = Object.assign({}, storage.hc_data, { removedShopIds: [seed.shops[0].id], removedDishIds: [seed.dishes[0].id] });
+  store.resetCache();
+  assert(store.shopById(seed.shops[0].id) && store.dishById(seed.dishes[0].id), 'items wrongly marked as removed by an earlier upgrade come back');
+
+  fresh();
+  const gone = store.addDish(1, '待删菜', '推荐', '', 1000);
+  store.addToCart(gone, '', 1);
+  store.setLocalImage('dishes', gone, '/local/b.jpg');
+  store.savePrefs(Object.assign(store.getPrefs(), { favDishes: [gone] }));
+  assert(!store.deleteDish(plain.id) && store.dishById(plain.id), 'official dishes cannot be deleted');
+  assert(store.deleteDish(gone) && !store.dishById(gone), 'custom dish can be deleted');
+  assert(!store.load().cart.length && !store.getPrefs().favDishes.length && !store.localImage('dishes', gone), 'deleting a custom dish clears its cart line, favorite and image');
+
+  const shopImage = require('../utils/shop-image');
+  assert(/noodle-mix/.test(shopImage.get('拉肠拌面', '')) && /baozi/.test(shopImage.get('北方面点', '')), 'specific noodle and pastry names win over the generic 面 rule');
+}
+
+async function testPageRegressions(seed) {
+  const store = require('../utils/store');
+  resetStorage();
+  store.resetCache();
+  store.init();
+  store.load();
+  require('../utils/likes').resetForTest();
+  const listeners = [];
+  const app = {
+    globalData: { status: '', conflict: false },
+    subscribe(fn) { listeners.push(fn); return () => listeners.splice(listeners.indexOf(fn), 1); },
+    bumpCartBadge() {},
+    notify() { listeners.slice().forEach((fn) => fn()); }
+  };
+  global.getApp = () => app;
+  const added = { navigateTo(o) { added.url = o.url; }, showToast() {}, showLoading() {}, hideLoading() {}, vibrateShort() {} };
+  Object.assign(wx, added);
+  const plain = seed.dishes.find((d) => d.price && !d.sizes);
+  const shop = store.shopById(plain.shopId);
+  cloudHandler = (data) => {
+    if (data.action === 'summary') return { ok: true, summary: { ['d:' + plain.id]: { up: 0, down: 9 } } };
+    return { ok: true };
+  };
+
+  const profile = mountPage('pages/profile/profile.js');
+  wx.navigateTo = (o) => { added.url = o.url; };
+  profile.openMark(tapOn({ shopId: plain.shopId, dishId: plain.id, title: plain.name }));
+  assert(added.url.indexOf('name=') < 0, 'favorite dish link does not pass the dish name as shop name');
+  const shopPage = mountPage('pages/shop/shop.js', { shopId: String(plain.shopId), name: encodeURIComponent(plain.name) });
+  assertEqual(shopPage.data.shopName, shop.name, 'shop title comes from the menu, not from the link');
+  shopPage.refresh(true);
+
+  const anchors = [];
+  const rawSet = shopPage.setData;
+  shopPage.setData = function (patch, cb) {
+    if (patch.scrollInto !== undefined) anchors.push(patch.scrollInto);
+    return rawSet.call(this, patch, cb);
+  };
+  const category = shopPage.data.categories[1];
+  shopPage.setCategory(tapOn({ category }));
+  shopPage.setCategory(tapOn({ category }));
+  shopPage.setCategory(tapOn({ category: '全部' }));
+  assertEqual(anchors.join(), 'cat0,,cat0,listTop', 'tapping the same category or 全部 scrolls again');
+  assert(/id="listTop"/.test(fs.readFileSync(path.join(root, 'pages/shop/shop.wxml'), 'utf8')), 'shop list has a top anchor');
+
+  shopPage.openDish({ detail: { id: plain.id } });
+  shopPage.closeModal();
+  shopPage.onHide();
+  assert(!shopPage.data.modal && !shopPage.data.modalLeaving, 'sheet closing while the page hides is finished, not stuck');
+  await wait(220);
+
+  store.addToCart(plain.id, '', 2);
+  const cart = mountPage('pages/cart/cart.js');
+  let badge = 0;
+  cart.getTabBar = () => ({ data: { selected: 1 }, setData() {}, syncCart() { badge = store.load().cart.reduce((n, l) => n + l.quantity, 0); } });
+  cart.onShow();
+  assertEqual(badge, 2, 'cart badge syncs on show');
+  cart.adjust(tapOn({ dishid: plain.id, note: '', size: '', delta: -1 }));
+  assertEqual(badge, 1, 'cart badge follows quantity changes on the cart page');
+  cart.swipeDelete(tapOn({ dishid: plain.id, note: '', size: '', qty: 1 }));
+  assertEqual(badge, 0, 'cart badge follows deletion on the cart page');
+  cart.onHide();
+
+  const search = mountPage('pages/search/search.js');
+  for (const kw of ['猪', '猪脚']) {
+    search.onSearch({ detail: { value: kw } });
+    await wait(170);
+  }
+  assertEqual(search.data.recentSearches.length, 0, 'half-typed keywords are not remembered');
+  search.onConfirm({ detail: { value: '猪脚饭' } });
+  assertEqual(store.getPrefs().recentSearches.join(), '猪脚饭', 'confirmed keyword is remembered');
+  const value = mountPage('pages/search/search.js', { tag: 'value' });
+  await wait(20);
+  assert(value._allResults.length && !value._allResults.some((x) => x.dishId === plain.id), '性价比高 drops dishes with more dislikes than likes');
+
+  /* 长列表：滚到任意位置，屏幕内的段都必须展开 */
+  let report = null;
+  wx.createIntersectionObserver = () => ({
+    relativeTo() { return this; },
+    observe(selector, fn) { report = selector === '.chunk' ? fn : null; },
+    disconnect() { report = null; }
+  });
+  const long = mountPage('pages/search/search.js', { price: 'lt10' });
+  const hall = long.data.searchHalls.slice().sort((a, b) => b.count - a.count)[0];
+  long.tapSearchHall({ detail: { hallId: hall.hallId }, currentTarget: { dataset: {} } });
+  while (long.data.hasMore) long.loadMoreResults();
+  assert(long.data.chunks.length > 4 && report, 'long result list is windowed and observes whole chunks');
+  let blank = 0;
+  for (let i = 0; i < long.data.chunks.length; i++) {
+    if (i) report({ intersectionRatio: 0, dataset: { index: i - 1 } });
+    if (!long.data.chunks.some((c) => c.visible)) blank += 1;
+    report({ intersectionRatio: 0.05, dataset: { index: i } });
+    if (!long.data.chunks[i].visible) blank += 1;
+  }
+  assertEqual(blank, 0, 'the chunk on screen is always rendered');
+  assert(!long.data.chunks[0].visible, 'far chunks still collapse');
+  delete wx.createIntersectionObserver;
+
+  const stats = mountPage('pages/stats/stats.js');
+  stats.openBudget();
+  stats.onBudgetInput({ detail: { value: '600' } });
+  stats.saveBudget();
+  stats.setData({ range: 'week' });
+  stats.openBudget();
+  assertEqual(stats.data.budgetDraft, '', 'week budget does not inherit the month draft');
+  stats.setData({ range: 'month' });
+  stats.openBudget();
+  assertEqual(stats.data.budgetDraft, '600', 'budget sheet shows the saved amount');
+  if (stats._kpiCancel) stats._kpiCancel();
+
+  const halls = mountPage('pages/halls/halls.js');
+  halls.onShow();
+  const before = halls.data.shops.length;
+  const removed = store.shopsOfHall(halls.data.hallId)[0].id;
+  const menu = {
+    version: seed.version + 1, halls: seed.halls,
+    shops: seed.shops.filter((s) => s.id !== removed), dishes: seed.dishes.filter((d) => d.shopId !== removed)
+  };
+  cloudHandler = (data) => (data.action === 'manifest' ? { ok: true, manifest: { version: menu.version } } : { ok: true, menu });
+  let appDef;
+  global.App = (d) => { appDef = d; };
+  Object.assign(wx, { showShareMenu() {}, onNetworkStatusChange() {} });
+  reload('../utils/menuSync');
+  reload('../app');
+  appDef.subscribe(() => app.notify());
+  appDef.onLaunch();
+  await wait(30);
+  assertEqual(halls.data.shops.length, before - 1, 'home refreshes after a background menu update');
+  halls.onHide();
+  cloudHandler = null;
+}
+
+/** 用假的行和页面跑真实 swipe.wxs；page.selectComponent 与微信一致，只返回第一个匹配。 */
+function testSwipeRows() {
+  const mod = { exports: {} };
+  new Function('module', fs.readFileSync(path.join(root, 'pages/cart/swipe.wxs'), 'utf8'))(mod);
+  const swipe = mod.exports;
+  const rows = [0, 1, 2].map(() => {
+    const state = {};
+    return { x: 0, getDataset: () => ({ ww: 390 }), getState: () => state, setStyle(s) { this.x = Number(/-?\d+/.exec(s.transform)[0]); } };
+  });
+  const page = { selectComponent: () => rows[0], callMethod() {} };
+  const drag = (row, from, to) => {
+    const at = (x) => ({ instance: row, touches: [{ clientX: x, clientY: 300 }] });
+    swipe.touchstart(at(from), page);
+    swipe.touchmove(at(to), page);
+    const during = row.x;
+    swipe.touchend(at(to), page);
+    return during;
+  };
+  drag(rows[2], 300, 200);
+  assertEqual(rows.map((r) => r.x).join(), '0,0,-168', 'swiping a row moves that row, not the first one');
+  assertEqual(drag(rows[2], 200, 230), -138, 'dragging an open row continues from its open position');
+  assertEqual(rows[2].x, -168, 'a small drag back keeps the row open');
+  drag(rows[2], 200, 300);
+  assertEqual(rows[2].x, 0, 'dragging right closes the row');
+  drag(rows[1], 300, 200);
+  swipe.closeRow(1, 0, page, rows[1]);
+  assert(rows[1].x === 0 && !rows[1].getState().open, 'rows close after 打卡已吃');
+  const cartWxss = parseWxss(fs.readFileSync(path.join(root, 'pages/cart/cart.wxss'), 'utf8'));
+  assert(!cartWxss.some((r) => r.selector === '.line.done' && r.decls.some((d) => d[0] === 'opacity')), 'eaten rows stay opaque so the actions underneath do not show through');
+  assert(cartWxss.some((r) => !r.media && r.selector === '.swipe-act' && r.decls.some((d) => d[0] === 'width' && d[1] === '84px')), 'the two swipe actions fill the 168px swipe distance');
+}
+
+async function testSecondReview(seed) {
+  const store = require('../utils/store');
+  const likes = require('../utils/likes');
+  const RealDate = Date;
+  resetStorage();
+  store.resetCache();
+  store.init();
+  store.load();
+  likes.resetForTest();
+  const plain = seed.dishes.find((d) => d.price && !d.sizes);
+  cloudHandler = (data) => (data.action === 'summary' ? { ok: true, summary: { 's:1': { up: 5, down: 0 } } } : { ok: true });
+  await likes.get('s:1');
+  likes.vote('s:1', 1);
+  await likes.flushNow();
+  global.Date = class extends RealDate {
+    constructor(...args) { if (args.length) super(...args); else super(RealDate.now() + 86400000); }
+    static now() { return RealDate.now() + 86400000; }
+  };
+  cloudHandler = null;
+  const nextDay = await likes.get('s:1');
+  global.Date = RealDate;
+  assertEqual(nextDay.up + '/' + nextDay.my, '6/0', 'yesterday vote stays in the total when the next day starts offline');
+  likes.resetForTest();
+
+  let observers = 0;
+  wx.createIntersectionObserver = () => {
+    observers += 1;
+    return { relativeTo() { return this; }, observe() {}, disconnect() { observers -= 1; } };
+  };
+  cloudHandler = () => ({ ok: true, summary: {} });
+  const mine = store.addDish(plain.shopId, '自加投票菜', '推荐', '', 900);
+  const page = mountPage('pages/shop/shop.js', { shopId: String(plain.shopId) });
+  page.onShow();
+  page.onHide();
+  page.onShow();
+  assertEqual(observers, 1, 'category highlight keeps following the scroll after returning to the page');
+  await wait(20);
+  assert(page._likesData['d:' + plain.id] && !page._likesData['d:' + mine], 'custom dishes do not take part in shared votes');
+  page.onFeedbackInput({ currentTarget: { dataset: { field: 'detail' } }, detail: { value: 'x' } });
+  page.pickFeedbackDish(tapOn({ id: plain.id }));
+  page.onFeedbackInput({ currentTarget: { dataset: { field: 'dishName' } }, detail: { value: '另一道菜' } });
+  assertEqual(page.data.feedbackForm.dishId, 0, 'typing another dish name drops the previously picked dish');
+  page.onHide();
+  delete wx.createIntersectionObserver;
+
+  const filters = require('../utils/filters');
+  assert(!filters.matchTag({ id: 1, name: '葱花饼', category: '饼类', price: 500 }, { name: '酱香饼', description: '煎饼 · 糖水' }, 'drink'), 'shop description does not turn every dish into a drink');
+
+  resetStorage();
+  store.resetCache();
+  store.init();
+  const menuSync = reload('../utils/menuSync');
+  cloudHandler = (data) => (data.action === 'manifest' ? { ok: true, manifest: { version: seed.version + 1 } } : { ok: false, error: '断网' });
+  await menuSync.checkForUpdate({});
+  const retry = await menuSync.checkForUpdate({});
+  assert(!retry.skipped, 'a failed menu download does not start the cooldown');
+  cloudHandler = null;
+}
+
+function testUiDetails(seed) {
+  const store = require('../utils/store');
+  resetStorage();
+  store.resetCache();
+  store.init();
+  store.load();
+  cloudHandler = () => ({ ok: true, summary: {} });
+  const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+  const plain = seed.dishes.find((d) => d.price && !d.sizes);
+  const shop = store.shopById(plain.shopId);
+  const hall = store.hallById(shop.hallId);
+
+  const page = mountPage('pages/shop/shop.js', { shopId: String(plain.shopId) });
+  page.refresh(true);
+  page.openDishMenu({ detail: { id: plain.id } });
+  assertEqual(page.data.dishMenu.name, plain.name, 'dish menu opens for the tapped dish');
+  page.menuMark(tapOn({ mark: 'fav' }));
+  page.onHide();
+  assert(store.getPrefs().favDishes.indexOf(plain.id) >= 0 && !page.data.dishMenu, 'favoriting from the dish menu saves and closes it');
+  assertEqual(page.findDish(plain.id).mark, 'fav', 'the dish card shows the new mark without a full refresh');
+  page.openDishMenu({ detail: { id: plain.id } });
+  page.menuNote();
+  page.onNoteInput({ detail: { value: '少盐' } });
+  page.saveNote();
+  assertEqual(store.getPrefs().notes.dishes[plain.id], '少盐', 'note can be written from the dish menu');
+  page.openDishMenu({ detail: { id: plain.id } });
+  assert(page.data.dishMenu.mark === 'fav' && page.data.dishMenu.note === '少盐' && !page.data.dishMenu.custom, 'dish menu reflects saved mark and note');
+  const share = page.onShareAppMessage({ from: 'button', target: { dataset: { dishId: plain.id } } });
+  assert(share.path.indexOf('dishId=' + plain.id) > 0, 'sharing from the dish menu links to the dish');
+  page.onHide();
+
+  const shopWxml = read('pages/shop/shop.wxml');
+  assertEqual((shopWxml.match(/\{\{shopName\}\}/g) || []).length, 1, 'shop name appears once');
+  assert(/open-type="share" data-dish-id="\{\{dishMenu\.id\}\}"/.test(shopWxml), 'dish menu keeps a native share button');
+  const dishWxml = read('components/dish-row/index.wxml');
+  assert(/wx:if="\{\{description\}\}"/.test(dishWxml) && !/description \|\| category/.test(dishWxml), 'dish card does not repeat the category as description');
+
+  store.addToCart(plain.id, '', 2);
+  const cart = mountPage('pages/cart/cart.js');
+  cart.refresh(true);
+  assert(cart.data.groups[0].where.indexOf(hall.name) === 0, 'cart shows which hall the shop is in');
+  assertEqual(cart.data.todoText, '¥' + (plain.price * 2 / 100).toFixed(2), 'cart shows the amount still to eat');
+  store.toggleCartDone(plain.id, '', '');
+  cart.refresh(true);
+  assertEqual(cart.data.todoText, '', 'eaten dishes leave the remaining amount');
+  assert(!/disabled="\{\{!doneCount\}\}"/.test(read('pages/cart/cart.wxml')), 'clear button is hidden instead of looking tappable');
+
+  const profile = mountPage('pages/profile/profile.js');
+  for (let i = 0; i < 4; i++) profile.tapVersion();
+  assert(!profile.data.showTools, 'maintainer tools stay hidden by default');
+  profile.tapVersion();
+  assert(profile.data.showTools, 'five taps on the version reveal maintainer tools');
+  assert(/查看结果/.test(read('components/shop-card/index.wxml')) && /variant="hall"/.test(read('pages/search/search.wxml')), 'search hall cards say they lead to results');
+
+  const luminance = (hex) => [1, 3, 5].map((i) => parseInt(hex.substr(i, 2), 16) / 255)
+    .map((c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)))
+    .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+  const secondary = /--text-secondary:\s*(#[0-9A-Fa-f]{6})/.exec(read('app.wxss'))[1];
+  const page0 = luminance('#F6F7F9');
+  assert((page0 + 0.05) / (luminance(secondary) + 0.05) >= 4.5, 'secondary text keeps 4.5:1 contrast on the page background');
+  wxssFiles().forEach((file) => {
+    const css = read(file);
+    assert(!/#7C867E|#A8B0A8/i.test(css), file + ' does not use the old low-contrast greys');
+    parseWxss(css).forEach((r) => r.decls.filter((d) => d[0] === 'font-size').forEach((d) => {
+      const rpx = /^([\d.]+)rpx$/.exec(d[1]);
+      const px = /^([\d.]+)px$/.exec(d[1]);
+      assert(!(rpx && Number(rpx[1]) < 20) && !(px && Number(px[1]) < 11), file + ' ' + r.selector + ' text is not smaller than 20rpx / 11px');
+    }));
+  });
+  cloudHandler = null;
+}
+
+function testFinalReview(seed) {
+  const store = require('../utils/store');
+  /* v142 的整包存储：自加菜没有 custom 标记，编号会被后来的官方菜占用 */
+  const released = 3425;
+  const clash = seed.dishes.find((d) => d.id === released + 1);
+  assert(clash, 'fixture: the current menu uses the id right after the v142 maximum');
+  resetStorage();
+  storage.hc_data = {
+    seedVersion: 142,
+    halls: seed.halls,
+    shops: seed.shops.filter((s) => s.id <= 188).concat([{ id: 168, hallId: 3, name: '已下架的店', floor: 2 }]),
+    dishes: seed.dishes.filter((d) => d.id <= released).concat([{ id: released + 1, shopId: 1, name: '旧自加菜', category: '推荐', price: 990 }]),
+    cart: [{ dishId: released + 1, shopId: 1, dishName: '旧自加菜', price: 990, quantity: 1, note: '', size: '' }],
+    orders: []
+  };
+  store.resetCache();
+  const d = store.load();
+  assert(d.dishes.some((x) => x.name === '旧自加菜' && x.custom), 'unmarked custom dish from an old release survives the upgrade');
+  assertEqual(d.cart[0].dishName, '旧自加菜', 'cart keeps pointing at the old custom dish');
+  assertEqual(store.dishById(clash.id).name, clash.name, 'official dish keeps the contested id');
+  assert(!d.shops.some((s) => s.name === '已下架的店'), 'shops retired by the menu do not linger as custom shops');
+
+  const filters = require('../utils/filters');
+  assert(seed.shops.some((s) => /已闭店/.test(s.name)) && !filters.buildRandomPool(d, store.getPrefs(), {}).some((x) => /已闭店/.test(x.shopName)), 'random pick skips closed shops');
+  const share = require('../utils/share');
+  assertEqual(share.shopSharePath(1, store.CUSTOM_ID_BASE), '/pages/shop/shop?id=1', 'sharing a custom dish links to the shop only');
+
+  const shopWxml = fs.readFileSync(path.join(root, 'pages/shop/shop.wxml'), 'utf8');
+  assert(/wx:if="\{\{!shopMissing\}\}" class="shop-head/.test(shopWxml), 'a missing shop offers no actions to add or mark');
+
+  /* 组件里的类名不在页面样式里重复定义，否则外观取决于样式加载顺序 */
+  const simple = (file) => parseWxss(fs.readFileSync(path.join(root, file), 'utf8')).filter((r) => /^\.[\w-]+$/.test(r.selector)).map((r) => r.selector);
+  [['pages/halls/halls.wxss', 'shop-card'], ['pages/shops/shops.wxss', 'shop-card'], ['pages/search/search.wxss', 'shop-card'], ['pages/shop/shop.wxss', 'dish-row']].forEach(([page, comp]) => {
+    const own = simple('components/' + comp + '/index.wxss');
+    const both = simple(page).filter((c) => own.indexOf(c) >= 0 && c !== '.share-mini');
+    assertEqual(both.join(' '), '', page + ' does not restyle ' + comp);
+  });
 }
 
 async function main() {
@@ -1015,6 +1812,18 @@ async function main() {
   await testCloudFunction();
   await testFeedbackCloud();
   testMiniProgramSources();
+  testPhaseComponents();
+  testTweenHelper();
+  testLazySearchAndWindow(seed);
+  testLayoutHelpers();
+  testWideScreenStyles();
+  testHighlightAndRecent();
+  testStoreRegressions(seed);
+  await testPageRegressions(seed);
+  testSwipeRows();
+  await testSecondReview(seed);
+  testUiDetails(seed);
+  testFinalReview(seed);
 
   console.log('passed:', passed);
   console.log('failed:', failed);

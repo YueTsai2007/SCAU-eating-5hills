@@ -13,6 +13,7 @@
  *  - 上报失败保留队列（写入本地存储），下次触发时重试
  */
 const config = require('../config');
+const layout = require('./layout');
 
 const SUMMARY_KEY = 'hc_likes_summary';   // { fetchedAt, day, data: { 's:87': {up,down}, ... } }
 const MY_VOTES_KEY = 'hc_my_votes';       // { day: '2026-12-09', votes: { 'd:833': 1 | -1 } }
@@ -76,11 +77,14 @@ function callCloud(data) {
     _cloudInited = true;
   }
   if (!wx.cloud) return Promise.reject({ errMsg: '基础库过低，不支持云开发' });
-  return wx.cloud.callFunction({ name: 'likes', data }).then((res) => {
-    const r = res && res.result;
-    if (!r || !r.ok) throw { errMsg: (r && r.error) || '云函数返回异常' };
-    return r;
-  });
+  return layout.withTimeout(
+    wx.cloud.callFunction({ name: 'likes', data }).then((res) => {
+      const r = res && res.result;
+      if (!r || !r.ok) throw { errMsg: (r && r.error) || '云函数返回异常' };
+      return r;
+    }),
+    layout.CLOUD_TIMEOUT_MS
+  );
 }
 
 /* ---------- 本地存储 ---------- */
@@ -168,7 +172,8 @@ function displayData() {
   if (_displayCache && _displayRev === _revision) return cloneCounts(_displayCache);
   const cached = cachedSummary();
   const data = cloneCounts(cached && cached.data);
-  const included = (cached && cached.included) || {};
+  /* 昨天的票已经算进总数，跨天后不能当成「今天取消了」扣掉 */
+  const included = (cached && cached.day === today() && cached.included) || {};
   const mine = myVotes();
   const pending = pendingMap();
   const keys = {};
@@ -304,7 +309,7 @@ function restoreBatch(batch) {
 
 function markIncluded(batch) {
   const cached = cachedSummary();
-  if (!cached || !cached.data) return;
+  if (!cached || !cached.data || cached.day !== today()) return;
   const included = Object.assign({}, cached.included || {});
   const data = cloneCounts(cached.data);
   Object.keys(batch).forEach((k) => {

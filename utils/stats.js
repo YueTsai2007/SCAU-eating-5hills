@@ -335,6 +335,7 @@ function buildStatsView(logs, opts) {
     hasAny: list.length > 0,
     kpis: {
       times,
+      spendCents: spendCents,
       spendText: yuanGlance(spendCents),
       avgMealText: times ? yuanGlance(avgMeal) : '—',
       dailyAvgText: times ? yuanGlance(dailyAvg) : '—',

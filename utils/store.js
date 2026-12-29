@@ -4,7 +4,7 @@
  * 金额一律为整数「分」。
  *
  * 存储策略：内置菜单（seed.shops / seed.dishes）只读驻留内存；
- * 本地只持久化用户增量（自定义店铺/菜品、清单、订单、图片覆盖、删除记录）。
+ * 本地只持久化用户增量（自定义店铺/菜品、清单、订单、图片覆盖）。官方菜单条目不能在本机删除。
  * 旧版把整份菜单写入 hc_data 的数据会在首次加载时无感迁移。
  */
 const IMAGES_KEY = 'hc_images';
@@ -12,6 +12,8 @@ const DATA_KEY = 'hc_data';
 const EATLOG_KEY = 'hc_eatlog';
 const REMOTE_KEY = 'hc_remote_menu';
 const STORAGE_FORMAT = 2;
+/* 本机新增的店铺/菜品从这个号段起编号，避免和以后发布的官方 id 撞上 */
+const CUSTOM_ID_BASE = 1000000;
 const seed = require('../data/seed');
 const prefsUtil = require('./prefs');
 const menuSchema = require('./menuSchema');
@@ -101,15 +103,9 @@ function emptyUserState() {
     orders: [],
     customShops: [],
     customDishes: [],
-    removedShopIds: [],
-    removedDishIds: [],
     imageIds: { shops: {}, dishes: {} },
     prefs: prefsUtil.defaultPrefs()
   };
-}
-
-function asIdList(v) {
-  return Array.isArray(v) ? v.filter((id) => typeof id === 'number' || typeof id === 'string') : [];
 }
 
 function asImageMap(v) {
@@ -246,22 +242,6 @@ function applyImageIds(d, imageIds) {
   });
 }
 
-function applyRemovals(d, removedShopIds, removedDishIds) {
-  const shopDrop = {};
-  asIdList(removedShopIds).forEach((id) => { shopDrop[id] = true; });
-  const dishDrop = {};
-  asIdList(removedDishIds).forEach((id) => { dishDrop[id] = true; });
-  if (Object.keys(shopDrop).length) {
-    d.shops = d.shops.filter((s) => !shopDrop[s.id]);
-    d.dishes = d.dishes.filter((x) => !shopDrop[x.shopId]);
-    d.cart = d.cart.filter((l) => !shopDrop[l.shopId]);
-  }
-  if (Object.keys(dishDrop).length) {
-    d.dishes = d.dishes.filter((x) => !dishDrop[x.id]);
-    d.cart = d.cart.filter((l) => !dishDrop[l.dishId]);
-  }
-}
-
 function assembleFromUser(user) {
   const state = user || emptyUserState();
   let d;
@@ -278,11 +258,113 @@ function assembleFromUser(user) {
     d.orders = Array.isArray(state.orders) ? state.orders : [];
   }
   applyImageIds(d, state.imageIds);
-  applyRemovals(d, state.removedShopIds, state.removedDishIds);
   ensureFloors(d);
   refreshCartSnapshots(d);
   d.prefs = prefsUtil.normalizePrefs(state.prefs);
   return d;
+}
+
+/**
+ * 整包存储时期发布过的菜单里最大的 [店铺 id, 菜品 id]。
+ * 那时本机新增的条目没有 custom 标记，但编号一定大于当时的最大值，据此认出来。
+ */
+const LEGACY_MAX_IDS = { 130: [184, 3205], 142: [188, 3425], 148: [193, 3486], 149: [193, 3486] };
+
+function legacyCustomTest(seedVersion, slot, officialIds) {
+  const max = LEGACY_MAX_IDS[seedVersion];
+  return (x) => !!x.custom || (max ? x.id > max[slot] : !officialIds[x.id]);
+}
+
+function sameItem(official, custom, kind) {
+  if (official.name !== custom.name) return false;
+  return kind === 'shops'
+    ? official.hallId === custom.hallId && (official.floor || 1) === (custom.floor || 1)
+    : official.shopId === custom.shopId && official.price === custom.price;
+}
+
+/** 返回 { 旧 id: 新 id }：官方已收录同一条目时并入官方 id，仅仅编号相撞时换到自定义号段。 */
+function planCustomIds(customs, officials, kind) {
+  const officialById = {};
+  const officialByName = {};
+  officials.forEach((o) => {
+    officialById[o.id] = o;
+    (officialByName[o.name] = officialByName[o.name] || []).push(o);
+  });
+  let next = nextCustomId(customs);
+  const map = {};
+  customs.forEach((c) => {
+    const twin = (officialByName[c.name] || []).find((o) => sameItem(o, c, kind));
+    if (twin) map[c.id] = twin.id;
+    else if (officialById[c.id]) { map[c.id] = next; next += 1; }
+  });
+  return map;
+}
+
+/** 并入官方 id 后可能出现同键的两行：状态相同则合并数量，否则留下未吃的那行。 */
+function mergeCartLines(lines) {
+  const byKey = {};
+  const out = [];
+  lines.forEach((l) => {
+    const key = l.dishId + ':' + (l.note || '') + ':' + (l.size || '');
+    const at = byKey[key];
+    if (at === undefined) {
+      byKey[key] = out.length;
+      out.push(l);
+    } else if (!!out[at].done === !!l.done) {
+      out[at] = Object.assign({}, out[at], { quantity: out[at].quantity + l.quantity });
+    } else if (!l.done) {
+      out[at] = l;
+    }
+  });
+  return out;
+}
+
+function remapKeys(obj, map) {
+  const out = {};
+  Object.keys(obj || {}).forEach((k) => { out[map[k] !== undefined ? map[k] : k] = obj[k]; });
+  return out;
+}
+
+/**
+ * 菜单升级后，本机新增条目的 id 可能被官方新条目占用。
+ * 把清单、收藏、备注、图片和饮食记录一起改到新 id，用户的数据不丢也不会指到别的菜。
+ * 返回是否改动过。
+ */
+function resolveIdConflicts(user) {
+  if (!user.customShops.length && !user.customDishes.length) return false;
+  const menu = activeMenu();
+  const shopMap = planCustomIds(user.customShops, menu.shops || [], 'shops');
+  const toShop = (id) => (shopMap[id] !== undefined ? shopMap[id] : id);
+  user.customDishes = user.customDishes.map((x) => Object.assign({}, x, { shopId: toShop(x.shopId) }));
+  const dishMap = planCustomIds(user.customDishes, menu.dishes || [], 'dishes');
+  const toDish = (id) => (dishMap[id] !== undefined ? dishMap[id] : id);
+  if (!Object.keys(shopMap).length && !Object.keys(dishMap).length) return false;
+
+  const officialShops = seedIdSet(menu.shops);
+  const officialDishes = seedIdSet(menu.dishes);
+  user.customShops = user.customShops
+    .map((s) => Object.assign({}, s, { id: toShop(s.id) })).filter((s) => !officialShops[s.id]);
+  user.customDishes = user.customDishes
+    .map((x) => Object.assign({}, x, { id: toDish(x.id) })).filter((x) => !officialDishes[x.id]);
+  user.cart = mergeCartLines(user.cart.map((l) => Object.assign({}, l, { dishId: toDish(l.dishId), shopId: toShop(l.shopId) })));
+  user.imageIds = { shops: remapKeys(user.imageIds.shops, shopMap), dishes: remapKeys(user.imageIds.dishes, dishMap) };
+  const p = user.prefs;
+  p.favShops = p.favShops.map(toShop);
+  p.banShops = p.banShops.map(toShop);
+  p.favDishes = p.favDishes.map(toDish);
+  p.banDishes = p.banDishes.map(toDish);
+  p.notes = { shops: remapKeys(p.notes.shops, shopMap), dishes: remapKeys(p.notes.dishes, dishMap) };
+
+  const pathMap = {};
+  Object.keys(shopMap).forEach((id) => { pathMap['shops/' + id] = 'shops/' + shopMap[id]; });
+  Object.keys(dishMap).forEach((id) => { pathMap['dishes/' + id] = 'dishes/' + dishMap[id]; });
+  const localImages = imagesMap();
+  if (Object.keys(localImages).some((k) => pathMap[k])) saveImagesMap(remapKeys(localImages, pathMap));
+  const logs = loadEatLogs();
+  if (logs.some((l) => dishMap[l.dishId] !== undefined)) {
+    persistEatLogs(logs.map((l) => Object.assign({}, l, { dishId: toDish(l.dishId) })));
+  }
+  return true;
 }
 
 function isCompactFormat(raw) {
@@ -303,8 +385,6 @@ function migrateRaw(raw) {
     user.orders = Array.isArray(raw.orders) ? raw.orders : [];
     user.customShops = Array.isArray(raw.customShops) ? raw.customShops : [];
     user.customDishes = Array.isArray(raw.customDishes) ? raw.customDishes : [];
-    user.removedShopIds = asIdList(raw.removedShopIds);
-    user.removedDishIds = asIdList(raw.removedDishIds);
     user.imageIds = {
       shops: asImageMap(raw.imageIds && raw.imageIds.shops),
       dishes: asImageMap(raw.imageIds && raw.imageIds.dishes)
@@ -324,16 +404,13 @@ function migrateRaw(raw) {
   user.prefs = prefsUtil.normalizePrefs(raw.prefs);
 
   const menu = activeMenu();
-  const seedShopIds = seedIdSet(menu.shops);
-  const seedDishIds = seedIdSet(menu.dishes);
-  const presentShops = {};
-  const presentDishes = {};
+  const isMyShop = legacyCustomTest(raw.seedVersion, 0, seedIdSet(menu.shops));
+  const isMyDish = legacyCustomTest(raw.seedVersion, 1, seedIdSet(menu.dishes));
 
   (Array.isArray(raw.shops) ? raw.shops : []).forEach((s) => {
     if (!s) return;
-    presentShops[s.id] = true;
     if (s.imageId) user.imageIds.shops[s.id] = s.imageId;
-    if (s.custom || !seedShopIds[s.id]) {
+    if (isMyShop(s)) {
       user.customShops.push({
         id: s.id, hallId: s.hallId, name: s.name,
         description: s.description || '', imageId: s.imageId || null,
@@ -346,9 +423,8 @@ function migrateRaw(raw) {
   });
   (Array.isArray(raw.dishes) ? raw.dishes : []).forEach((x) => {
     if (!x) return;
-    presentDishes[x.id] = true;
     if (x.imageId) user.imageIds.dishes[x.id] = x.imageId;
-    if (x.custom || !seedDishIds[x.id]) {
+    if (isMyDish(x)) {
       user.customDishes.push({
         id: x.id, shopId: x.shopId, name: x.name,
         category: x.category || '推荐', description: x.description || '',
@@ -360,16 +436,6 @@ function migrateRaw(raw) {
     }
   });
 
-  if (Array.isArray(raw.shops) && raw.shops.length) {
-    (menu.shops || []).forEach((s) => {
-      if (!presentShops[s.id]) user.removedShopIds.push(s.id);
-    });
-  }
-  if (Array.isArray(raw.dishes) && raw.dishes.length) {
-    (menu.dishes || []).forEach((x) => {
-      if (!presentDishes[x.id]) user.removedDishIds.push(x.id);
-    });
-  }
   return { user, migrated: true };
 }
 
@@ -381,10 +447,7 @@ function extractUserState(d) {
   user.orders = Array.isArray(d.orders) ? d.orders : [];
   const seedShopIds = seedIdSet(menu.shops);
   const seedDishIds = seedIdSet(menu.dishes);
-  const presentShops = {};
-  const presentDishes = {};
   (d.shops || []).forEach((s) => {
-    presentShops[s.id] = true;
     if (s.imageId) user.imageIds.shops[s.id] = s.imageId;
     if (s.custom || !seedShopIds[s.id]) {
       user.customShops.push({
@@ -398,7 +461,6 @@ function extractUserState(d) {
     }
   });
   (d.dishes || []).forEach((x) => {
-    presentDishes[x.id] = true;
     if (x.imageId) user.imageIds.dishes[x.id] = x.imageId;
     if (x.custom || !seedDishIds[x.id]) {
       user.customDishes.push({
@@ -411,12 +473,6 @@ function extractUserState(d) {
       });
     }
   });
-  (menu.shops || []).forEach((s) => {
-    if (!presentShops[s.id]) user.removedShopIds.push(s.id);
-  });
-  (menu.dishes || []).forEach((x) => {
-    if (!presentDishes[x.id]) user.removedDishIds.push(x.id);
-  });
   user.prefs = prefsUtil.normalizePrefs(d.prefs);
   return user;
 }
@@ -428,7 +484,6 @@ function buildIndex(d) {
   const dishesByShopId = {};
   const dishCountByShop = {};
   const shopsByHallId = {};
-  const searchRows = [];
   (d.halls || []).forEach((h) => { hallById[h.id] = h; });
   (d.shops || []).forEach((s) => {
     shopById[s.id] = s;
@@ -440,13 +495,6 @@ function buildIndex(d) {
     if (!dishesByShopId[x.shopId]) dishesByShopId[x.shopId] = [];
     dishesByShopId[x.shopId].push(x);
     dishCountByShop[x.shopId] = (dishCountByShop[x.shopId] || 0) + 1;
-    const shop = shopById[x.shopId];
-    searchRows.push({
-      dish: x,
-      nameLower: String(x.name || '').toLowerCase(),
-      shopId: x.shopId,
-      hallId: shop ? shop.hallId : 0
-    });
   });
   return {
     hallById,
@@ -455,8 +503,23 @@ function buildIndex(d) {
     dishesByShopId,
     dishCountByShop,
     shopsByHallId,
-    searchRows
+    searchRows: null
   };
+}
+
+function buildSearchRows(d, idx) {
+  const shopById = (idx && idx.shopById) || {};
+  const searchRows = [];
+  (d.dishes || []).forEach((x) => {
+    const shop = shopById[x.shopId];
+    searchRows.push({
+      dish: x,
+      nameLower: String(x.name || '').toLowerCase(),
+      shopId: x.shopId,
+      hallId: shop ? shop.hallId : 0
+    });
+  });
+  return searchRows;
 }
 
 function rebuildIndex(d) {
@@ -511,8 +574,9 @@ function load() {
   if (cache) return cache;
   const raw = wx.getStorageSync(DATA_KEY);
   const migrated = migrateRaw(raw);
+  const remapped = resolveIdConflicts(migrated.user);
   const d = assembleFromUser(migrated.user);
-  if (migrated.migrated || !isCompactFormat(raw) || (raw && raw.seedVersion !== activeMenu().version)) {
+  if (remapped || migrated.migrated || !isCompactFormat(raw) || (raw && raw.seedVersion !== activeMenu().version)) {
     save(d);
   } else {
     cache = d;
@@ -551,6 +615,7 @@ function applyRemoteMenu(payload) {
   remoteCache = payload;
   const raw = wx.getStorageSync(DATA_KEY);
   const user = migrateRaw(raw).user;
+  resolveIdConflicts(user);
   const d = assembleFromUser(user);
   save(d);
   return { ok: true, applied: true, version: payload.version, source: 'remote' };
@@ -571,6 +636,18 @@ function getEatLogRevision() {
 function getIndex() {
   load();
   return index || rebuildIndex(cache);
+}
+
+/** 首次搜索或空闲预热时才构建小写菜名索引，冷启动只保留轻量结构。 */
+function ensureSearchIndex() {
+  const idx = getIndex();
+  if (idx.searchRows) return idx;
+  idx.searchRows = buildSearchRows(cache || {}, idx);
+  return idx;
+}
+
+function searchIndexReady() {
+  return !!(index && index.searchRows);
 }
 
 function shopById(id) {
@@ -601,6 +678,10 @@ function nextId(list) {
   let max = 0;
   list.forEach((x) => { if (x.id > max) max = x.id; });
   return max + 1;
+}
+
+function nextCustomId(list) {
+  return Math.max(CUSTOM_ID_BASE, nextId(list));
 }
 
 /* ---------------- 本地图片 ---------------- */
@@ -645,7 +726,7 @@ function persistTempImage(tempPath) {
 
 function addShop(hallId, name, description, floor) {
   const d = load();
-  const id = nextId(d.shops);
+  const id = nextCustomId(d.shops);
   d.shops.push({
     id, hallId, name, description: description || '', imageId: null,
     notice: '', toppings: null,
@@ -656,8 +737,43 @@ function addShop(hallId, name, description, floor) {
   return id;
 }
 
+/** 清掉已删除条目的图片、收藏和备注，避免以后新增的条目沿用同一编号时把它们捡回来。 */
+function forgetItems(d, kind, ids) {
+  const gone = {};
+  ids.forEach((id) => { gone[id] = true; });
+  const m = imagesMap();
+  const keys = Object.keys(m).filter((k) => k.indexOf(kind + '/') === 0 && gone[k.slice(kind.length + 1)]);
+  if (keys.length) {
+    keys.forEach((k) => {
+      try { wx.getFileSystemManager().unlinkSync(m[k]); } catch (e) { /* 文件已不在 */ }
+      delete m[k];
+    });
+    saveImagesMap(m);
+  }
+  const p = prefsUtil.normalizePrefs(d.prefs);
+  const suffix = kind === 'shops' ? 'Shops' : 'Dishes';
+  p['fav' + suffix] = p['fav' + suffix].filter((id) => !gone[id]);
+  p['ban' + suffix] = p['ban' + suffix].filter((id) => !gone[id]);
+  ids.forEach((id) => { delete p.notes[kind][id]; });
+  d.prefs = p;
+}
+
+/** 只能删除本机新增的菜品；官方菜单条目返回 false。 */
+function deleteDish(dishId) {
+  const d = load();
+  const dish = dishById(dishId);
+  if (!dish || !dish.custom) return false;
+  d.dishes = d.dishes.filter((x) => x.id !== dishId);
+  d.cart = d.cart.filter((l) => l.dishId !== dishId);
+  forgetItems(d, 'dishes', [dishId]);
+  save(d);
+  return true;
+}
+
 function deleteShop(shopId) {
   const d = load();
+  forgetItems(d, 'dishes', d.dishes.filter((x) => x.shopId === shopId).map((x) => x.id));
+  forgetItems(d, 'shops', [shopId]);
   d.shops = d.shops.filter((s) => s.id !== shopId);
   d.dishes = d.dishes.filter((x) => x.shopId !== shopId);
   d.cart = d.cart.filter((l) => l.shopId !== shopId);
@@ -666,7 +782,7 @@ function deleteShop(shopId) {
 
 function addDish(shopId, name, category, description, priceCents) {
   const d = load();
-  const id = nextId(d.dishes);
+  const id = nextCustomId(d.dishes);
   d.dishes.push({
     id, shopId, name, category: category || '推荐',
     description: description || '', price: priceCents, imageId: null,
@@ -710,18 +826,32 @@ function changeCartQuantity(dishId, note, delta, sizeName) {
   if (prev && prev.eatLogId) line.eatLogId = prev.eatLogId;
   d.cart[idx >= 0 ? idx : d.cart.length] = line;
   if (prev && prev.done) {
-    // 已勾选状态下数量变化：同步更新对应那条未评分记录的金额
+    /* 已勾选状态下数量变化：同步更新这一行自己的记录；旧数据没有记录 id 时才按同菜匹配 */
     const logs = loadEatLogs();
-    for (let i = logs.length - 1; i >= 0; i--) {
-      const x = logs[i];
-      if (x.dishId === dishId && (x.note || '') === (note || '') && (x.size || '') === size && !x.rating) {
-        x.priceCents = price * quantity;
-        break;
-      }
+    const log = prev.eatLogId
+      ? logs.find((x) => x.id === prev.eatLogId)
+      : logs.slice().reverse().find((x) => x.dishId === dishId && (x.note || '') === (note || '') && (x.size || '') === size && !x.rating);
+    if (log) {
+      log.priceCents = price * quantity;
+      persistEatLogs(logs);
     }
-    persistEatLogs(logs);
   }
   save(d);
+}
+
+/**
+ * 从菜单存入清单。同一道菜上次已经打勾时，这次是新的一餐：
+ * 换成一条未吃的新行，之前的饮食记录原样保留。
+ */
+function addToCart(dishId, note, quantity, sizeName) {
+  const d = load();
+  const i = d.cart.findIndex((l) => l.dishId === dishId && (l.note || '') === (note || '') && (l.size || '') === (sizeName || ''));
+  if (i >= 0 && d.cart[i].done) d.cart.splice(i, 1);
+  changeCartQuantity(dishId, note, quantity, sizeName);
+}
+
+function cartCountOfDish(dishId) {
+  return load().cart.reduce((sum, l) => sum + (l.dishId === dishId ? l.quantity : 0), 0);
 }
 
 function cartTotal() {
@@ -887,6 +1017,15 @@ function orderStats(startAtTs) {
 /** 导出菜单数据包（不含想吃清单/图片）：主人用它生成 data/seed.js 的内容。 */
 function exportSeed() {
   const d = load();
+  /* 自定义号段只在本机有效，写进数据包前换成接在官方 id 后面的编号 */
+  const renumber = (list) => {
+    let next = nextId(list.filter((x) => x.id < CUSTOM_ID_BASE));
+    const map = {};
+    list.forEach((x) => { map[x.id] = x.id < CUSTOM_ID_BASE ? x.id : next++; });
+    return map;
+  };
+  const shopIds = renumber(d.shops);
+  const dishIds = renumber(d.dishes);
   return {
     version: (activeMenu().version || seed.version) + 1,
     halls: d.halls.map((h) => ({
@@ -895,14 +1034,14 @@ function exportSeed() {
       closedFloors: Array.isArray(h.closedFloors) ? h.closedFloors : hallClosedFloors(h.name)
     })),
     shops: d.shops.map((s) => ({
-      id: s.id, hallId: s.hallId, name: s.name,
+      id: shopIds[s.id], hallId: s.hallId, name: s.name,
       description: s.description || '', imageId: null,
       notice: s.notice || '',
       toppings: Array.isArray(s.toppings) ? s.toppings : null,
       floor: typeof s.floor === 'number' && s.floor > 0 ? s.floor : 1
     })),
     dishes: d.dishes.map((x) => ({
-      id: x.id, shopId: x.shopId, name: x.name,
+      id: dishIds[x.id], shopId: shopIds[x.shopId], name: x.name,
       category: x.category || '推荐', description: x.description || '',
       price: x.price,
       sizes: Array.isArray(x.sizes) ? x.sizes : null,
@@ -1066,11 +1205,11 @@ function resetForLogout() {
 module.exports = {
   init, load, resetCache, peek,
   revision: getRevision, eatLogRevision: getEatLogRevision,
-  getIndex, buildIndex,
+  getIndex, buildIndex, ensureSearchIndex, searchIndexReady,
   shopById, dishById, dishesOfShop, dishCountOfShop, shopsOfHall, hallById,
   localImage, setLocalImage, persistTempImage,
-  addShop, deleteShop, addDish,
-  changeCartQuantity, cartTotal, toggleCartDone, clearDoneCartLines,
+  addShop, deleteShop, addDish, deleteDish,
+  addToCart, cartCountOfDish, changeCartQuantity, cartTotal, toggleCartDone, clearDoneCartLines,
   placeOrder,
   loadOrders, orderStats,
   loadEatLogs, rateEatLog, deleteEatLog,
@@ -1080,5 +1219,5 @@ module.exports = {
   resetForLogout,
   getPrefs, savePrefs,
   menuInfo, applyRemoteMenu,
-  DATA_KEY, STORAGE_FORMAT, REMOTE_KEY
+  DATA_KEY, STORAGE_FORMAT, REMOTE_KEY, CUSTOM_ID_BASE
 };
