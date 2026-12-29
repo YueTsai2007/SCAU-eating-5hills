@@ -194,10 +194,6 @@ page {
 }
 
 /* 店铺卡片上的赞踩数 */
-.vote-info {
-  color: #176342;
-  font-weight: 600;
-}
 
 /* 排行榜弹窗 */
 .rank-list {
@@ -525,62 +521,6 @@ page {
 }
 
 /* 店铺卡片 */
-.shop-card {
-  display: flex;
-  align-items: center;
-  background: #ffffff;
-  border: 1rpx solid var(--border-subtle, #E6E8EB);
-  border-radius: 36rpx;
-  padding: 24rpx;
-  margin-bottom: 18rpx;
-  overflow: hidden;
-  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.shop-emoji {
-  font-size: 60rpx;
-}
-
-.info {
-  margin: 0 20rpx 0 22rpx;
-  min-width: 0;
-}
-
-.shop-name {
-  font-size: 30rpx;
-  font-weight: 600;
-  color: #202720;
-  line-height: 1.4;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  word-break: break-all;
-}
-
-.shop-name .floor-badge {
-  white-space: nowrap;
-}
-
-.shop-desc {
-  font-size: 22rpx;
-  color: #66706A;
-  margin-top: 10rpx;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-}
-
-.shop-meta {
-  font-size: 22rpx;
-  color: #31845D;
-  margin-top: 16rpx;
-}
-
-.del {
-  flex-shrink: 0;
-}
 
 .tail-space {
   height: calc(150rpx + env(safe-area-inset-bottom));
@@ -638,7 +578,6 @@ page {
   .dice-result,
   .side-item,
   .side-item.on,
-  .shop-card,
   .floor-chip,
   .floor-chip.on {
     animation: none !important;
@@ -651,17 +590,6 @@ page {
   font-size: 22rpx;
   color: #6B756E;
   padding: 0 4rpx;
-}
-
-.floor-badge {
-  display: inline-block;
-  font-size: 20rpx;
-  color: #176342;
-  background: #E8F3EC;
-  border-radius: 8rpx;
-  padding: 2rpx 12rpx;
-  margin-left: 10rpx;
-  vertical-align: middle;
 }
 
 .hall-chips {

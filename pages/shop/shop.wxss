@@ -311,13 +311,14 @@ page {
   margin: 8rpx 0 16rpx;
 }
 
-.dish-img {
+/* 添加菜品表单里的图片 */
+.pick-img {
   width: 176rpx;
   height: 176rpx;
   border-radius: 28rpx;
 }
 
-.dish-emoji {
+.pick-emoji {
   font-size: 70rpx;
 }
 
@@ -422,8 +423,8 @@ page {
   .gap { width: 12px; }
   .feedback-types, .feedback-dishes { margin: 6px 0; }
   .feedback-dishes { max-height: 104px; }
-  .dish-img { width: 76px; height: 76px; border-radius: 12px; }
-  .dish-emoji { font-size: 34px; }
+  .pick-img { width: 76px; height: 76px; border-radius: 12px; }
+  .pick-emoji { font-size: 34px; }
 }
 
 /* 左侧信息栏 + 右侧两列菜品。左栏自上而下：标题、店铺信息、分类列表，各占各的高度，互不覆盖。 */

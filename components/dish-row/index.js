@@ -26,8 +26,7 @@ Component({
     note: '',
     price: { market: true, yen: '', int: '时价', dec: '', suffix: '' },
     nameSegs: [],
-    imgFailed: false,
-    _rev: 0
+    imgFailed: false
   },
 
   observers: {
