@@ -88,7 +88,7 @@
             </view>
             </view>
           </block>
-          <view wx:else class="chunk-ph" style="height: {{chunk.heightRpx}}rpx;"></view>
+          <view wx:else class="chunk-ph" style="height: {{chunk.height}};"></view>
         </view>
       </block>
 
