@@ -2,6 +2,7 @@ const store = require('../../utils/store');
 const config = require('../../config');
 const likes = require('../../utils/likes');
 const voteIcons = require('../../utils/vote-icons');
+const motion = require('../../utils/motion');
 
 /* 作者点赞目标：全 app 唯一 */
 const AUTHOR_TARGET = 'a:app';
@@ -56,6 +57,7 @@ Page({
     const cancel = cur && cur.my === v;
     /* 再点一次同向 = 取消；反向 = 改票 */
     const next = likes.vote(AUTHOR_TARGET, cancel ? 0 : v);
+    motion.hapticLight();
     this.setData({ authorLikes: next });
     if (!cancel) {
       wx.showToast({

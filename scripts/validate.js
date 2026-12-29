@@ -583,7 +583,7 @@ async function testCloudFunction() {
 
 function testMiniProgramSources() {
   const files = [
-    'utils/store.js', 'utils/likes.js', 'utils/search.js',
+    'utils/store.js', 'utils/likes.js', 'utils/search.js', 'utils/motion.js',
     'pages/search/search.js', 'pages/shop/shop.js', 'pages/halls/halls.js',
     'pages/cart/cart.js', 'pages/profile/profile.js', 'app.js'
   ];
@@ -610,6 +610,27 @@ function testMiniProgramSources() {
   const storeSrc = fs.readFileSync(path.join(root, 'utils/store.js'), 'utf8');
   assert(/format: STORAGE_FORMAT/.test(storeSrc) || /STORAGE_FORMAT/.test(storeSrc), 'store writes compact storage format');
   assert(/customShops/.test(storeSrc) && /customDishes/.test(storeSrc), 'store persists custom menu deltas');
+  const appWxss = fs.readFileSync(path.join(root, 'app.wxss'), 'utf8');
+  assert(/prefers-reduced-motion:\s*reduce/.test(appWxss), 'app.wxss respects reduced motion');
+  assert(/@keyframes modalIn/.test(appWxss) && /transform:/.test(appWxss), 'modal enter uses transform/opacity');
+  assert(!/transition:[^;]*(max-height|padding|margin|width|height|top|left)/.test(appWxss), 'app.wxss does not animate layout properties');
+  ['pages/halls/halls.wxss', 'pages/shop/shop.wxss'].forEach((f) => {
+    const wxss = fs.readFileSync(path.join(root, f), 'utf8');
+    assert(!/transition:[^;]*(max-height|padding|margin-top)/.test(wxss), f + ' no longer animates collapse layout');
+  });
+  const hallsWxml = fs.readFileSync(path.join(root, 'pages/halls/halls.wxml'), 'utf8');
+  const shopWxml = fs.readFileSync(path.join(root, 'pages/shop/shop.wxml'), 'utf8');
+  const tabWxml = fs.readFileSync(path.join(root, 'custom-tab-bar/index.wxml'), 'utf8');
+  assert(/hover-class="press-hover"/.test(hallsWxml), 'halls cards use unified press hover');
+  assert(/hover-class="press-hover"/.test(shopWxml), 'shop actions use unified press hover');
+  assert(/hover-class="press-hover"/.test(tabWxml), 'tab bar uses unified press hover');
+  const motionSrc = fs.readFileSync(path.join(root, 'utils/motion.js'), 'utf8');
+  assert(/wx\.vibrateShort\(\{\s*type:\s*'light'\s*\}\)/.test(motionSrc), 'haptic helper uses light vibrateShort');
+  const shopJs = fs.readFileSync(path.join(root, 'pages/shop/shop.js'), 'utf8');
+  const cartJs = fs.readFileSync(path.join(root, 'pages/cart/cart.js'), 'utf8');
+  const hallsJs = fs.readFileSync(path.join(root, 'pages/halls/halls.js'), 'utf8');
+  assert(/hapticLight/.test(shopJs) && /hapticLight/.test(cartJs) && /hapticLight/.test(hallsJs), 'key actions trigger light haptic');
+  assert(/searching/.test(searchSrc) && /loadingMore/.test(searchSrc), 'search exposes loading and load-more states');
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
   assert(/每人每天一票/.test(readme), 'README describes daily voting');
   assert(!/一人一票/.test(readme), 'README no longer says one vote forever');

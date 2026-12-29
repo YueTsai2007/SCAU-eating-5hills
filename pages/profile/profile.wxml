@@ -13,7 +13,7 @@
     <view class="section-title">菜单数据</view>
     <view class="row"><view class="grow muted">店铺</view><view>{{shopCount}} 家</view></view>
     <view class="row"><view class="grow muted">菜品</view><view>{{dishCount}} 道</view></view>
-    <button class="btn btn-primary export-btn" bindtap="exportSeed">生成菜单数据包</button>
+    <button class="btn btn-primary export-btn" hover-class="press-hover" hover-stay-time="70" bindtap="exportSeed">生成菜单数据包</button>
     <view class="muted export-hint">复制后可粘贴替换 data/seed.js，用于发布新菜单。</view>
   </view>
 
@@ -27,11 +27,11 @@
     <view class="author-vote" wx:if="{{authorLikes}}">
       <view class="author-title">给作者点个赞</view>
       <view class="author-btns">
-        <view class="author-btn {{authorLikes.my === 1 ? 'on up' : ''}}" data-v="1" bindtap="tapAuthorVote">
+        <view class="author-btn {{authorLikes.my === 1 ? 'on up' : ''}}" hover-class="press-hover" hover-stay-time="70" data-v="1" bindtap="tapAuthorVote">
           <image class="author-ico" src="{{authorLikes.my === 1 ? voteIcons.upOn : voteIcons.up}}" mode="aspectFit"/>
           <text>{{authorLikes.up || 0}}</text>
         </view>
-        <view class="author-btn {{authorLikes.my === -1 ? 'on down' : ''}}" data-v="-1" bindtap="tapAuthorVote">
+        <view class="author-btn {{authorLikes.my === -1 ? 'on down' : ''}}" hover-class="press-hover" hover-stay-time="70" data-v="-1" bindtap="tapAuthorVote">
           <image class="author-ico" src="{{authorLikes.my === -1 ? voteIcons.downOn : voteIcons.down}}" mode="aspectFit"/>
           <text>{{authorLikes.down || 0}}</text>
         </view>

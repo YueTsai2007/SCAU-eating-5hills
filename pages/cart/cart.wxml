@@ -17,17 +17,18 @@
         <view class="line {{item.done ? 'done' : ''}}" wx:for="{{group.lines}}" wx:key="lineKey"
           data-dishid="{{item.dishId}}" data-note="{{item.note}}" data-size="{{item.size}}">
           <view class="check {{item.done ? 'on' : ''}}"
+            hover-class="press-hover" hover-stay-time="70"
             data-dishid="{{item.dishId}}" data-note="{{item.note}}" data-size="{{item.size}}" catchtap="toggleDone">{{item.done ? '✓' : ''}}</view>
           <view class="grow">
             <view class="line-name">{{item.dishName}} <text class="muted">{{item.sizeText}}{{item.noteText}}</text></view>
             <view class="line-price">{{item.priceText}}</view>
           </view>
           <view class="stepper">
-            <button class="stepper-btn" size="mini"
+            <button class="stepper-btn" size="mini" hover-class="press-hover" hover-stay-time="70"
               data-dishid="{{item.dishId}}" data-note="{{item.note}}" data-size="{{item.size}}" data-delta="-1"
               catchtap="adjust">−</button>
             <view class="stepper-num">{{item.quantity}}</view>
-            <button class="stepper-btn plus" size="mini"
+            <button class="stepper-btn plus" size="mini" hover-class="press-hover" hover-stay-time="70"
               data-dishid="{{item.dishId}}" data-note="{{item.note}}" data-size="{{item.size}}" data-delta="1"
               catchtap="adjust">＋</button>
           </view>
@@ -39,7 +40,7 @@
     <!-- 底部状态栏 -->
     <view class="footer-bar">
       <view class="grow footer-text">已吃 {{doneCount}} / 共 {{count}} 道</view>
-      <button class="btn btn-ghost btn-sm" disabled="{{!doneCount}}" bindtap="clearDone">清掉吃过的</button>
+      <button class="btn btn-ghost btn-sm" hover-class="press-hover" hover-stay-time="70" disabled="{{!doneCount}}" bindtap="clearDone">清掉吃过的</button>
     </view>
   </block>
 
@@ -48,7 +49,7 @@
       <view class="empty-emoji">🥬</view>
       <view class="empty-title">清单还是空的</view>
       <view class="empty-sub">逛菜单时点 ＋ 把想吃的存进来，到食堂不怕忘</view>
-      <button class="btn btn-primary empty-btn" bindtap="goBrowse">去逛逛菜单</button>
+      <button class="btn btn-primary empty-btn" hover-class="press-hover" hover-stay-time="70" bindtap="goBrowse">去逛逛菜单</button>
     </view>
   </view>
 </view>

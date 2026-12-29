@@ -1,6 +1,7 @@
 const store = require('../../utils/store');
 const sync = require('../../utils/sync');
 const format = require('../../utils/format');
+const motion = require('../../utils/motion');
 
 Page({
   data: {
@@ -79,6 +80,7 @@ Page({
     const { dishid, note, size } = e.currentTarget.dataset;
     sync.markLocalChange();
     store.toggleCartDone(Number(dishid), note, size);
+    motion.hapticLight();
     this.refresh(true);
     sync.scheduleSync();
     const line = store.load().cart.find((l) =>

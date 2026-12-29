@@ -5,6 +5,7 @@ const format = require('../../utils/format');
 const likes = require('../../utils/likes');
 const voteIcons = require('../../utils/vote-icons');
 const foodImage = require('../../utils/food-image');
+const motion = require('../../utils/motion');
 
 const TAIL_RE = /(加料|小料|配菜|加购|佐料|蘸料|饮料|饮品)/;
 
@@ -65,8 +66,11 @@ Page({
     scrollInto: '',
     scrollTop: 0,
     showForm: false,
+    formLeaving: false,
     form: { name: '', category: '', description: '', priceYuan: '', imagePath: '' },
-    modal: null
+    modal: null,
+    modalLeaving: false,
+    addedDishId: 0
   },
 
   onShareAppMessage() {
@@ -101,8 +105,22 @@ Page({
     this._unsub = getApp().subscribe(() => this.refresh(true));
   },
 
-  onHide() { this.unsubscribe(); this.stopScroll(); likes.flushNow(); },
-  onUnload() { this.unsubscribe(); this.stopScroll(); likes.flushNow(); },
+  onHide() {
+    this.unsubscribe();
+    this.stopScroll();
+    likes.flushNow();
+    motion.clearTimer(this, '_formExitTimer');
+    motion.clearTimer(this, '_modalExitTimer');
+    motion.clearTimer(this, '_addedTimer');
+  },
+  onUnload() {
+    this.unsubscribe();
+    this.stopScroll();
+    likes.flushNow();
+    motion.clearTimer(this, '_formExitTimer');
+    motion.clearTimer(this, '_modalExitTimer');
+    motion.clearTimer(this, '_addedTimer');
+  },
 
   stopScroll() {
     if (this._scrollTimer) {
@@ -246,6 +264,7 @@ Page({
     /* 再点一次同向 = 取消；反向 = 改票 */
     const next = likes.vote(target, cur && cur.my === value ? 0 : value);
     this._likesData[target] = next;
+    motion.hapticLight();
     apply(next);
   },
 
@@ -387,7 +406,21 @@ Page({
     return found;
   },
 
-  closeModal() { this.setData({ modal: null }); },
+  closeModal() {
+    if (!this.data.modal || this.data.modalLeaving) return;
+    motion.playExit(this, 'modalLeaving', '_modalExitTimer', () => {
+      this.setData({ modal: null, modalLeaving: false });
+    });
+  },
+
+  markAdded(id) {
+    this.setData({ addedDishId: id });
+    motion.clearTimer(this, '_addedTimer');
+    this._addedTimer = setTimeout(() => {
+      this._addedTimer = null;
+      if (this.data.addedDishId === id) this.setData({ addedDishId: 0 });
+    }, 420);
+  },
 
   modalMinus() {
     const m = this.data.modal;
@@ -425,7 +458,9 @@ Page({
     const note = picked.length ? picked.map((n) => '加' + n).join('+') : '';
     sync.markLocalChange();
     store.changeCartQuantity(m.id, note, m.quantity, m.size || '');
-    this.setData({ modal: null });
+    motion.hapticLight();
+    this.markAdded(m.id);
+    this.closeModal();
     this.refresh(true);
     sync.scheduleSync();
     if (!m.price) this.warnMarketPrice(0);
@@ -442,6 +477,8 @@ Page({
     }
     sync.markLocalChange();
     store.changeCartQuantity(id, '', 1);
+    motion.hapticLight();
+    this.markAdded(id);
     this.refresh(true);
     sync.scheduleSync();
     if (dish && !dish.price) this.warnMarketPrice(0);
@@ -451,13 +488,23 @@ Page({
   /* ----- 添加菜品 ----- */
 
   toggleForm() {
+    if (this.data.showForm) {
+      this.closeForm();
+      return;
+    }
     this.setData({
-      showForm: !this.data.showForm,
+      showForm: true,
+      formLeaving: false,
       form: { name: '', category: '', description: '', priceYuan: '', imagePath: '' }
     });
   },
 
-  closeForm() { this.setData({ showForm: false }); },
+  closeForm() {
+    if (!this.data.showForm || this.data.formLeaving) return;
+    motion.playExit(this, 'formLeaving', '_formExitTimer', () => {
+      this.setData({ showForm: false, formLeaving: false });
+    });
+  },
 
   onFormInput(e) {
     const field = e.currentTarget.dataset.field;
@@ -492,7 +539,7 @@ Page({
     sync.markLocalChange();
     const id = store.addDish(this.data.shopId, name, f.category.trim(), f.description.trim(), priceCents);
     if (f.imagePath) store.setLocalImage('dishes', id, f.imagePath);
-    this.setData({ showForm: false, form: { name: '', category: '', description: '', priceYuan: '', imagePath: '' } });
+    this.setData({ showForm: false, formLeaving: false, form: { name: '', category: '', description: '', priceYuan: '', imagePath: '' } });
     this.refresh(true);
     sync.scheduleSync();
     wx.showToast({ title: '已添加', icon: 'success' });

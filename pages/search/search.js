@@ -15,7 +15,9 @@ Page({
     selHallName: '',
     results: [],
     total: 0,
-    hasMore: false
+    hasMore: false,
+    searching: false,
+    loadingMore: false
   },
 
   SEARCH_PAGE: 40,
@@ -48,9 +50,10 @@ Page({
     if (!kw) {
       this._allResults = [];
       this._hallResults = [];
-      this.setData({ searchStep: 'halls', searchHalls: [], selHallName: '', results: [], total: 0, hasMore: false });
+      this.setData({ searchStep: 'halls', searchHalls: [], selHallName: '', results: [], total: 0, hasMore: false, searching: false, loadingMore: false });
       return;
     }
+    if (!this.data.searching) this.setData({ searching: true });
     this._searchTimer = setTimeout(() => this.doSearch(kw), this.SEARCH_DELAY);
   },
 
@@ -64,7 +67,9 @@ Page({
       selHallName: '',
       results: [],
       total: found.results.length,
-      hasMore: false
+      hasMore: false,
+      searching: false,
+      loadingMore: false
     });
   },
 
@@ -106,10 +111,13 @@ Page({
       if (this.data.hasMore) this.setData({ hasMore: false });
       return;
     }
-    const batch = all.slice(start, start + this.SEARCH_PAGE);
-    const patch = { hasMore: start + batch.length < all.length };
-    batch.forEach((item, i) => { patch['results[' + (start + i) + ']'] = item; });
-    this.setData(patch);
+    if (this.data.loadingMore) return;
+    this.setData({ loadingMore: true }, () => {
+      const batch = all.slice(start, start + this.SEARCH_PAGE);
+      const patch = { hasMore: start + batch.length < all.length, loadingMore: false };
+      batch.forEach((item, i) => { patch['results[' + (start + i) + ']'] = item; });
+      this.setData(patch);
+    });
   },
 
   onReachBottom() {
@@ -123,7 +131,7 @@ Page({
     }
     this._allResults = [];
     this._hallResults = [];
-    this.setData({ kw: '', searchStep: 'halls', searchHalls: [], selHallName: '', results: [], total: 0, hasMore: false });
+    this.setData({ kw: '', searchStep: 'halls', searchHalls: [], selHallName: '', results: [], total: 0, hasMore: false, searching: false, loadingMore: false });
   },
 
   openResult(e) {

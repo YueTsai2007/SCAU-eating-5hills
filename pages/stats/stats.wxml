@@ -11,9 +11,9 @@
   <!-- 月份切换 + 汇总 -->
   <view class="month-card">
     <view class="month-row">
-      <view class="month-arrow" bindtap="prevMonth">‹</view>
+      <view class="month-arrow" hover-class="press-hover-soft" hover-stay-time="70" bindtap="prevMonth">‹</view>
       <view class="month-text">{{monthText}}</view>
-      <view class="month-arrow {{canNext ? '' : 'off'}}" bindtap="nextMonth">›</view>
+      <view class="month-arrow {{canNext ? '' : 'off'}}" hover-class="press-hover-soft" hover-stay-time="70" bindtap="nextMonth">›</view>
     </view>
     <view class="summary">
       <view class="sum-cell">
@@ -49,6 +49,8 @@
               wx:for-item="on"
               wx:for-index="si"
               class="star {{on ? 'on' : ''}}"
+              hover-class="press-hover"
+              hover-stay-time="70"
               data-id="{{item.id}}"
               data-star="{{si + 1}}"
               catchtap="tapStar">★</text>
@@ -57,7 +59,7 @@
         </view>
         <view class="log-right">
           <view class="log-price">{{item.priceText}}</view>
-          <view class="log-del" data-id="{{item.id}}" data-name="{{item.name}}" catchtap="removeLog">删除</view>
+          <view class="log-del" hover-class="press-hover-soft" hover-stay-time="70" data-id="{{item.id}}" data-name="{{item.name}}" catchtap="removeLog">删除</view>
         </view>
       </view>
     </view>

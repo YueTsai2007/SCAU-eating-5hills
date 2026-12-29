@@ -4,6 +4,7 @@ const imagesUtil = require('../../utils/images');
 const format = require('../../utils/format');
 const likes = require('../../utils/likes');
 const shopImage = require('../../utils/shop-image');
+const motion = require('../../utils/motion');
 const seed = require('../../data/seed.js');
 
 /* 疑似刷赞的店铺 id（仅排行榜展示标记，不影响计数与排序） */
@@ -58,15 +59,16 @@ Page({
     status: '仅保存在本机',
     conflict: false,
     pending: null,
+    pendingLeaving: false,
     /* 店铺赞踩数量：{ 店铺id: {up, down} } */
     votes: {},
     /* 排行榜弹窗 */
-    rank: { show: false, list: [], mode: 'up' },
+    rank: { show: false, leaving: false, list: [], mode: 'up' },
     /* 今天吃什么：step = pick 选食堂 / spinning 抽签中 / result 结果 */
     /* 问候区收起状态：列表上滑时收起、回到顶部展开 */
     compact: false,
     listTop: 0,
-    rnd: { show: false, step: 'pick', poolName: '', flashName: '', result: null }
+    rnd: { show: false, leaving: false, step: 'pick', poolName: '', flashName: '', result: null }
   },
 
   onShareAppMessage() {
@@ -110,10 +112,16 @@ Page({
   onHide() {
     this.unsubscribe();
     this.stopSpin();
+    motion.clearTimer(this, '_rankExitTimer');
+    motion.clearTimer(this, '_rndExitTimer');
+    motion.clearTimer(this, '_pendingExitTimer');
   },
   onUnload() {
     this.unsubscribe();
     this.stopSpin();
+    motion.clearTimer(this, '_rankExitTimer');
+    motion.clearTimer(this, '_rndExitTimer');
+    motion.clearTimer(this, '_pendingExitTimer');
   },
 
   noop() {},
@@ -265,17 +273,22 @@ Page({
   askDelete(e) {
     const id = Number(e.currentTarget.dataset.id);
     const shop = this.data.shops.find((s) => s.id === id);
-    if (shop) this.setData({ pending: { id: shop.id, name: shop.name } });
+    if (shop) this.setData({ pending: { id: shop.id, name: shop.name }, pendingLeaving: false });
   },
 
-  cancelDelete() { this.setData({ pending: null }); },
+  cancelDelete() {
+    if (!this.data.pending || this.data.pendingLeaving) return;
+    motion.playExit(this, 'pendingLeaving', '_pendingExitTimer', () => {
+      this.setData({ pending: null, pendingLeaving: false });
+    });
+  },
 
   confirmDelete() {
     const shop = this.data.pending;
     if (!shop) return;
     sync.markLocalChange();
     store.deleteShop(shop.id);
-    this.setData({ pending: null });
+    this.setData({ pending: null, pendingLeaving: false });
     this.refresh(true);
     sync.scheduleSync();
   },
@@ -300,7 +313,7 @@ Page({
         });
       });
       this._rankList = list;
-      this.setData({ rank: { show: true, mode: 'up', list: this.rankSorted('up').slice(0, 50) } });
+      this.setData({ rank: { show: true, leaving: false, mode: 'up', list: this.rankSorted('up').slice(0, 50) } });
     }).catch(() => {
       wx.showToast({ title: '加载失败，稍后再试', icon: 'none' });
     });
@@ -324,7 +337,10 @@ Page({
   },
 
   closeRank() {
-    this.setData({ 'rank.show': false });
+    if (!this.data.rank.show || this.data.rank.leaving) return;
+    motion.playExit(this, 'rank.leaving', '_rankExitTimer', () => {
+      this.setData({ 'rank.show': false, 'rank.leaving': false });
+    });
   },
 
   /* ----- 今天吃什么（随机决定） ----- */
@@ -344,12 +360,15 @@ Page({
   openRandom() {
     this.stopSpin();
     this._rndPool = [];
-    this.setData({ rnd: { show: true, step: 'pick', poolName: '', flashName: '', result: null } });
+    this.setData({ rnd: { show: true, leaving: false, step: 'pick', poolName: '', flashName: '', result: null } });
   },
 
   closeRandom() {
+    if (!this.data.rnd.show || this.data.rnd.leaving) return;
     this.stopSpin();
-    this.setData({ 'rnd.show': false });
+    motion.playExit(this, 'rnd.leaving', '_rndExitTimer', () => {
+      this.setData({ 'rnd.show': false, 'rnd.leaving': false });
+    });
   },
 
   pickRandomHall(e) {
@@ -399,6 +418,7 @@ Page({
         this._spinTimer = null;
         const pick = pool[Math.floor(Math.random() * pool.length)];
         this.setData({ 'rnd.step': 'result', 'rnd.result': pick });
+        motion.hapticLight();
         return;
       }
       const flash = pool[Math.floor(Math.random() * pool.length)];
@@ -420,7 +440,7 @@ Page({
   goRandomShop() {
     const r = this.data.rnd.result;
     if (!r) return;
-    this.setData({ 'rnd.show': false });
+    this.setData({ 'rnd.show': false, 'rnd.leaving': false });
     wx.navigateTo({
       url: '/pages/shop/shop?shopId=' + r.shopId + '&name=' + encodeURIComponent(r.shopName) +
         '&floor=0&dish=' + (r.dishId || 0) + '&hl=1'

@@ -10,6 +10,8 @@
     class="shop-card"
     wx:for="{{shops}}"
     wx:key="id"
+    hover-class="press-hover"
+    hover-stay-time="70"
     data-id="{{item.id}}"
     data-name="{{item.name}}"
     bindtap="openShop"

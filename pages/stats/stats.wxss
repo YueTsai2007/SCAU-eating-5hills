@@ -65,6 +65,7 @@ page {
   color: #31845D;
   padding: 0 40rpx;
   line-height: 1;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .month-arrow.off {
@@ -180,10 +181,26 @@ page {
   font-size: 34rpx;
   color: #DDE4DE;
   margin-right: 8rpx;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .star.on {
   color: #F5A623;
+  animation: tickPop 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.log-del {
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .month-arrow,
+  .star,
+  .star.on,
+  .log-del {
+    animation: none !important;
+    transition: none !important;
+  }
 }
 
 .star-hint {

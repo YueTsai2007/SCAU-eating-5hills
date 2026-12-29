@@ -119,6 +119,7 @@ Page({
     const { id, star } = e.currentTarget.dataset;
     syncMark();
     store.rateEatLog(Number(id), Number(star));
+    try { wx.vibrateShort({ type: 'light' }); } catch (_) { /* 设备或不支持时忽略 */ }
     this.refresh(true);
   },
 

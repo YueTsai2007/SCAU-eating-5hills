@@ -4,7 +4,7 @@
 
   <!-- 搜索框：进入页面自动聚焦 -->
   <view class="search-bar">
-    <view class="search-back-btn" bindtap="goBack">‹</view>
+    <view class="search-back-btn" hover-class="press-hover-soft" hover-stay-time="70" bindtap="goBack">‹</view>
     <text class="search-ico">🔍</text>
     <input
       class="search-input"
@@ -15,18 +15,22 @@
       confirm-type="search"
       bindinput="onSearch"
     />
-    <view wx:if="{{kw}}" class="search-clear" bindtap="clearSearch">✕</view>
+    <view wx:if="{{kw}}" class="search-clear" hover-class="press-hover" hover-stay-time="70" bindtap="clearSearch">✕</view>
   </view>
 
   <scroll-view wx:if="{{kw}}" class="search-body" style="top: {{bodyTop}}px" scroll-y enhanced show-scrollbar="{{false}}" bindscrolltolower="loadMoreResults">
 
+    <view wx:if="{{searching}}" class="search-loading">正在查找…</view>
+
     <!-- 第一步：有命中的食堂列表 -->
-    <block wx:if="{{searchStep === 'halls'}}">
+    <block wx:elif="{{searchStep === 'halls'}}">
       <view class="search-count">共 {{total}} 个结果 · 分布在 {{searchHalls.length}} 个食堂，点进去挑</view>
       <view
         class="result-card"
         wx:for="{{searchHalls}}"
         wx:key="hallId"
+        hover-class="press-hover"
+        hover-stay-time="70"
         data-hall-id="{{item.hallId}}"
         bindtap="tapSearchHall"
       >
@@ -44,12 +48,14 @@
 
     <!-- 第二步：该食堂下命中的菜品 -->
     <block wx:else>
-      <view class="search-back" bindtap="backToSearchHalls">‹ 返回食堂列表</view>
+      <view class="search-back" hover-class="press-hover" hover-stay-time="70" bindtap="backToSearchHalls">‹ 返回食堂列表</view>
       <view class="search-count">{{selHallName}} · 共 {{total}} 个结果</view>
       <view
         class="result-card"
         wx:for="{{results}}"
         wx:key="key"
+        hover-class="press-hover"
+        hover-stay-time="70"
         data-shop-id="{{item.shopId}}"
         data-shop-name="{{item.shopName}}"
         data-dish-id="{{item.dishId}}"
@@ -61,6 +67,9 @@
         </view>
         <view class="result-price" wx:if="{{item.priceText}}">{{item.priceText}}</view>
       </view>
+      <view wx:if="{{loadingMore}}" class="load-more">正在加载更多…</view>
+      <view wx:elif="{{hasMore}}" class="load-more">上拉加载更多</view>
+      <view wx:elif="{{results.length}}" class="load-more">已经到底了</view>
     </block>
     <view class="tail-space"></view>
   </scroll-view>
