@@ -1,11 +1,11 @@
 <page-meta page-style="{{showFeedback || noteTarget || showForm || modal ? 'overflow: hidden;' : ''}}"></page-meta>
 <view class="menu-page {{noGlass ? 'no-glass' : ''}} {{shopSplit ? 'shop-split' : ''}} {{layoutBp ? 'bp-' + layoutBp : ''}}">
   <view class="shop-pane-left">
-  <view class="fake-nav" style="padding-top: {{statusBarHeight}}px; padding-right: {{navPadRight}}px;">
-    <view class="fake-nav-title">{{shopName}}</view>
+  <view class="fake-nav" style="padding-top: {{statusBarHeight}}px;">
+    <view class="fake-nav-title" style="{{shopSplit ? '' : 'padding: 0 ' + navPadRight + 'px;'}}">{{shopName}}</view>
   </view>
 
-  <view class="shop-head {{headerCompact ? 'compressed' : ''}}">
+  <view class="shop-head {{headerCompact && !shopSplit ? 'compressed' : ''}}">
     <view class="topbar">
       <view class="back hit-target" hover-class="press-hover-soft" hover-stay-time="70" bindtap="goBack">‹</view>
       <view class="grow">
@@ -26,7 +26,7 @@
     <view wx:if="{{shopMark === 'fav'}}" class="mark-banner fav">已加入常吃收藏</view>
     <view wx:if="{{shopMark === 'ban'}}" class="mark-banner ban">已标为踩雷避坑</view>
 
-    <view wx:if="{{notice}}" class="shop-notice {{noticeHidden ? 'hidden' : ''}}">
+    <view wx:if="{{notice}}" class="shop-notice {{noticeHidden && !shopSplit ? 'hidden' : ''}}">
       <view class="notice-ico">📢</view>
       <view class="notice-main">
         <view class="notice-txt {{noticeExpanded ? '' : 'clamp'}}">{{notice}}</view>
@@ -50,7 +50,7 @@
   </view>
 
   <view class="h-scroll-fade cat-sticky">
-    <scroll-view class="cat-wrap glass-fallback glass-surface" scroll-x enhanced show-scrollbar="{{false}}">
+    <scroll-view class="cat-wrap glass-fallback glass-surface" scroll-x="{{!shopSplit}}" scroll-y="{{shopSplit}}" enhanced show-scrollbar="{{false}}">
       <view
         wx:for="{{categories}}"
         wx:key="*this"
@@ -65,6 +65,7 @@
   </view>
 
   <view class="shop-pane-right">
+  <view wx:if="{{shopSplit}}" class="pane-nav" style="height: {{statusBarHeight + 44}}px;"></view>
   <view wx:if="{{shopImage && !shopImageFailed}}" class="shop-banner">
     <image class="shop-banner-img" src="{{shopImage}}" mode="aspectFill" lazy-load binderror="onShopImageError" />
   </view>
@@ -176,9 +177,9 @@
     <view class="row" hover-class="press-hover-soft" hover-stay-time="70" bindtap="pickDishImage">
       <image wx:if="{{form.imagePath}}" class="menu-img dish-img" src="{{form.imagePath}}" mode="aspectFill" />
       <view wx:else class="menu-img dish-img dish-emoji">🍱</view>
-      <view class="grow muted" style="margin-left: 16rpx;">点击选择图片</view>
+      <view class="grow muted pick-hint">点击选择图片</view>
     </view>
-    <view class="divider" style="margin: 24rpx 0;"></view>
+    <view class="divider sheet-divider"></view>
     <view class="row">
       <button class="btn btn-ghost grow" hover-class="press-hover" hover-stay-time="70" bindtap="closeForm">取消</button>
       <view class="gap"></view>
@@ -204,7 +205,7 @@
       </view>
     </block>
     <block wx:if="{{modal.toppings.length}}">
-      <view class="field-label" style="margin-top: 28rpx;">加料（可选）</view>
+      <view class="field-label field-gap">加料（可选）</view>
       <view class="row" style="flex-wrap: wrap;">
         <view
           wx:for="{{modal.toppings}}"
@@ -217,13 +218,13 @@
         >{{item.name}} +{{item.priceText}}</view>
       </view>
     </block>
-    <view class="field-label" style="margin-top: 28rpx;">数量</view>
+    <view class="field-label field-gap">数量</view>
     <view class="stepper">
-      <button class="stepper-btn" hover-class="press-hover" hover-stay-time="70" bindtap="modalMinus">−</button>
+      <button class="stepper-btn" size="mini" hover-class="press-hover" hover-stay-time="70" bindtap="modalMinus">−</button>
       <view class="stepper-num">{{modal.quantity}}</view>
-      <button class="stepper-btn plus" hover-class="press-hover" hover-stay-time="70" bindtap="modalPlus">＋</button>
+      <button class="stepper-btn plus" size="mini" hover-class="press-hover" hover-stay-time="70" bindtap="modalPlus">＋</button>
     </view>
-    <view class="row" style="margin-top: 32rpx;">
+    <view class="row sheet-actions">
       <button class="btn btn-ghost grow" hover-class="press-hover" hover-stay-time="70" bindtap="closeModal">返回</button>
       <view class="gap"></view>
       <button class="btn btn-primary grow" hover-class="press-hover" hover-stay-time="70" bindtap="confirmAdd">存入清单</button>

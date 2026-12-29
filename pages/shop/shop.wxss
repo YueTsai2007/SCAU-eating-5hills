@@ -24,7 +24,11 @@ page {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  padding: 0 176rpx;
+  box-sizing: border-box;
+  padding: 0 16px;
+}
+.pane-nav {
+  background: #F6F8F5;
 }
 
 /* 顶栏 */
@@ -92,8 +96,10 @@ page {
 }
 .mark-chip.fav, .mark-mini.fav, .mark-banner.fav { background: #F6EBD3; color: #8A5A12; }
 .mark-chip.ban, .mark-mini.ban, .mark-banner.ban { background: #F6EEEE; color: #A15A52; }
+/* style v2 给未声明 size 的 button 固定 184px 宽并水平居中，选择器优先级压不过，只能 !important */
 .share-mini {
-  margin: 0;
+  width: auto !important;
+  margin: 0 !important;
   line-height: 1.4;
   border: none;
 }
@@ -178,6 +184,7 @@ page {
   display: flex;
   white-space: nowrap;
   padding: 16rpx 28rpx 8rpx;
+  box-sizing: border-box;
   flex-shrink: 0;
 }
 
@@ -472,17 +479,52 @@ page {
   display: block;
 }
 
-@media (min-width: 600px) {
-  .fake-nav-title { font-size: 17px; height: 44px; line-height: 44px; }
-  .topbar-name { font-size: 20px; }
-  .topbar-sub { font-size: 13px; }
-  .back { font-size: 32px; }
-  .mark-chip, .mark-mini { font-size: 12px; padding: 6px 10px; }
-  .cat-wrap { padding: 10px 16px 6px; }
-  .shop-banner-img { height: 140px; }
-  .cat-title { font-size: 15px; }
+.gap {
+  width: 20rpx;
 }
 
+.field-gap { margin-top: 28rpx; }
+.pick-hint { margin-left: 16rpx; }
+
+@media (min-width: 600px) {
+  .field-gap { margin-top: 14px; }
+  .pick-hint { margin-left: 10px; }
+  .topbar { padding: 10px 16px; }
+  .topbar .link { flex-shrink: 0; white-space: nowrap; }
+  .topbar-name { font-size: 19px; }
+  .topbar-sub { font-size: 13px; margin-top: 1px; }
+  .back { font-size: 30px; padding: 0 8px 3px 0; }
+  .modal-price { font-size: 16px; margin: -4px 0 8px; }
+  .mark-bar { gap: 6px; padding: 0 16px 8px; }
+  .mark-chip { font-size: 12px; padding: 5px 10px; }
+  .private-note { margin: 0 16px 8px; padding: 5px 10px; border-radius: 8px; font-size: 12px; }
+  .mark-banner { margin: 0 16px 8px; padding: 5px 10px; border-radius: 8px; font-size: 12px; }
+  .shop-notice { margin: 10px 16px 0; padding: 9px 12px; border-radius: 12px; max-height: 420px; }
+  .notice-ico { font-size: 16px; margin-right: 8px; }
+  .notice-txt { font-size: 13px; }
+  .notice-toggle { font-size: 12px; margin-top: 3px; }
+  .shop-votes { padding: 8px 16px; }
+  .vote-bar { padding: 2px 4px; }
+  .vote-seg { font-size: 13px; padding: 4px 12px; gap: 5px; box-sizing: border-box; min-height: 34px; }
+  .vote-ico { width: 15px; height: 15px; }
+  .vote-sep { height: 14px; }
+  .cat-wrap { padding: 8px 16px 4px; }
+  .cat-wrap .chip { margin: 0 8px 6px 0; }
+  .shop-banner { margin: 12px 18px 0; border-radius: 16px; }
+  .shop-banner-img { height: 140px; }
+  .dish-list { padding: 12px 18px 0; }
+  .cat-title { font-size: 15px; margin: 6px 0 8px; }
+  .dish-grid { margin-bottom: 10px; }
+  .add-more { margin-top: 4px; }
+  .tail-space { height: calc(40px + env(safe-area-inset-bottom)); }
+  .gap { width: 12px; }
+  .feedback-types, .feedback-dishes { margin: 6px 0; }
+  .feedback-dishes { max-height: 104px; }
+  .dish-img { width: 76px; height: 76px; border-radius: 12px; }
+  .dish-emoji { font-size: 34px; }
+}
+
+/* 左侧信息栏 + 右侧两列菜品。左栏自上而下：标题、店铺信息、分类列表，各占各的高度，互不覆盖。 */
 @media (min-width: 720px) {
   .menu-page.shop-split {
     flex-direction: row;
@@ -493,32 +535,70 @@ page {
   .shop-split .shop-pane-left {
     width: 280px;
     flex-shrink: 0;
-    border-right: 1rpx solid var(--border-subtle, #E6E8EB);
+    box-sizing: border-box;
+    border-right: 1px solid var(--border-subtle, #E6E8EB);
+    background: #ffffff;
     overflow: hidden;
   }
+  .shop-split .shop-pane-right {
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+  }
+  .shop-split .fake-nav,
+  .shop-split .pane-nav { flex-shrink: 0; }
   .shop-split .shop-head {
+    flex: 0 1 auto;
+    min-height: 0;
+    max-height: 60%;
     overflow-y: auto;
   }
   .shop-split .cat-sticky {
-    position: sticky;
-    top: 0;
+    position: relative;
+    top: auto;
+    flex: 1 1 0;
+    min-height: 120px;
+    border-top: 1px solid var(--border-subtle, #E6E8EB);
   }
+  .shop-split .cat-sticky::after { display: none; }
   .shop-split .cat-wrap {
-    flex-direction: column;
+    display: block;
+    height: 100%;
+    box-sizing: border-box;
     white-space: normal;
-    align-items: stretch;
+    padding: 8px 10px 0;
   }
+  .shop-split .cat-wrap.glass-surface { border: none; box-shadow: none; }
   .shop-split .cat-wrap .chip {
-    margin: 0 12px 8px;
+    display: flex;
+    margin: 0 0 4px;
+    padding: 9px 12px;
+    border-radius: 10px;
   }
   .shop-split .dish-grid {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
   }
-  .shop-split .dish-grid .dish-card {
-    margin-bottom: 0;
-  }
+  .shop-split .dish-grid .dish-card.dish-card { height: 100%; margin-bottom: 0; }
+}
+
+/* iPad 竖屏：两列卡片只有 250px 左右，收窄侧栏和图片，把宽度留给菜名 */
+@media (min-width: 720px) and (max-width: 919px) {
+  .shop-split .shop-pane-left { width: 212px; }
+  .shop-split .topbar { padding: 10px 8px 8px 12px; }
+  .shop-split .topbar-name { font-size: 17px; }
+  .shop-split .topbar .back { min-width: 28px; }
+  .shop-split .mark-bar { padding: 0 12px 8px; }
+  .shop-split .dish-list { padding: 12px 12px 0; }
+  .shop-split .dish-grid .dish-card.dish-card { padding: 10px; }
+  .shop-split .dish-grid .dish-card .dish-img { width: 56px; height: 56px; }
+  .shop-split .dish-grid .dish-card .dish-info { margin-left: 10px; }
+  .shop-split .dish-grid .dish-card .add-btn { width: 36px; height: 36px; min-height: 36px; margin-left: 6px; }
 }
 
 @media (max-width: 360px) {
@@ -526,8 +606,4 @@ page {
   .topbar-name { font-size: 34rpx; }
   .mark-bar { padding: 0 20rpx 10rpx; }
   .dish-list { padding: 16rpx 20rpx 0; }
-}
-
-.gap {
-  width: 20rpx;
 }
