@@ -8,7 +8,7 @@
     </view>
   </view>
 
-  <view class="shop-head {{headerCompact && !shopSplit ? 'compressed' : ''}}">
+  <view wx:if="{{!shopMissing}}" class="shop-head {{headerCompact && !shopSplit ? 'compressed' : ''}}">
     <view class="shop-info">
       <view class="shop-sub">{{floorText ? floorText + ' · ' : ''}}{{shopDescription || '店铺菜单'}}</view>
       <view class="shop-votes">
@@ -45,7 +45,7 @@
     </view>
   </view>
 
-  <view class="h-scroll-fade cat-sticky">
+  <view wx:if="{{!shopMissing}}" class="h-scroll-fade cat-sticky">
     <scroll-view class="cat-wrap glass-fallback glass-surface" scroll-x="{{!shopSplit}}" scroll-y="{{shopSplit}}" enhanced show-scrollbar="{{false}}">
       <view
         wx:for="{{categories}}"
@@ -180,8 +180,8 @@
     <input class="input" type="digit" value="{{form.priceYuan}}" data-field="priceYuan" bindinput="onFormInput" placeholder="例如 18.5" adjust-position="{{false}}" cursor-spacing="48" bindkeyboardheightchange="onSheetKeyboard" />
     <view class="field-label">菜品图片（可选）</view>
     <view class="row" hover-class="press-hover-soft" hover-stay-time="70" bindtap="pickDishImage">
-      <image wx:if="{{form.imagePath}}" class="menu-img dish-img" src="{{form.imagePath}}" mode="aspectFill" />
-      <view wx:else class="menu-img dish-img dish-emoji">🍱</view>
+      <image wx:if="{{form.imagePath}}" class="menu-img pick-img" src="{{form.imagePath}}" mode="aspectFill" />
+      <view wx:else class="menu-img pick-img pick-emoji">🍱</view>
       <view class="grow muted pick-hint">点击选择图片</view>
     </view>
     <view class="divider sheet-divider"></view>

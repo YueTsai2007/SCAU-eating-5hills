@@ -1,6 +1,8 @@
 /**
  * 约饭分享卡：标题与深链。纯本地拼装，不访问网络。
  */
+const { CUSTOM_ID_BASE } = require('./store');
+
 const FLOOR_CN = ['', '一', '二', '三'];
 
 function floorText(floor) {
@@ -17,7 +19,8 @@ function yuanShort(cents) {
 
 function shopSharePath(shopId, dishId) {
   let path = '/pages/shop/shop?id=' + (Number(shopId) || 0);
-  if (dishId) path += '&dishId=' + Number(dishId);
+  /* 自加菜只存在自己手机上，对方打不开，只带到店铺 */
+  if (dishId && Number(dishId) < CUSTOM_ID_BASE) path += '&dishId=' + Number(dishId);
   return path;
 }
 
