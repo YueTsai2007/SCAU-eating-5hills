@@ -10,6 +10,7 @@ Page({
     groups: [],
     count: 0,
     doneCount: 0,
+    swipeSeq: 0,
     cartSplit: false,
     layoutBp: 'phone',
     windowWidth: 375
@@ -159,9 +160,8 @@ Page({
     wx.switchTab({ url: '/pages/halls/halls' });
   },
 
-  onSwipeEnd() {},
-
   swipeEat(e) {
+    this.setData({ swipeSeq: this.data.swipeSeq + 1 });
     const { dishid, note, size } = e.currentTarget.dataset;
     const line = store.load().cart.find((l) =>
       l.dishId === Number(dishid) && (l.note || '') === (note || '') && (l.size || '') === (size || ''));

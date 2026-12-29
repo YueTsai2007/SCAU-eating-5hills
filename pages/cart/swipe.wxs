@@ -1,8 +1,17 @@
+var OPEN_X = -168
+var EASE = 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)'
 var startX = 0
 var startY = 0
 var lastX = 0
+var baseX = 0
 var axis = ''
 var locked = false
+
+function clampX(x) {
+  if (x > 0) return 0
+  if (x < OPEN_X) return OPEN_X
+  return x
+}
 
 function touchstart(e, ins) {
   var t = e.touches[0]
@@ -12,6 +21,7 @@ function touchstart(e, ins) {
   startX = t.clientX
   startY = t.clientY
   lastX = startX
+  baseX = e.instance.getState().open ? OPEN_X : 0
   axis = ''
   locked = false
   if (startX <= 24 || startX >= ww - 24) {
@@ -32,11 +42,8 @@ function touchmove(e, ins) {
   }
   if (locked || axis !== 'x') return
   lastX = t.clientX
-  var x = dx
-  if (x > 0) x = 0
-  if (x < -168) x = -168
-  var row = ins.selectComponent('.swipe-front')
-  if (row) row.setStyle({ transform: 'translateX(' + x + 'px)' })
+  /* 用 e.instance 取被滑的这一行；ins 是整个页面，selectComponent 只会拿到第一行 */
+  e.instance.setStyle({ transform: 'translateX(' + clampX(baseX + dx) + 'px)', transition: 'none' })
 }
 
 function touchend(e, ins) {
@@ -44,21 +51,24 @@ function touchend(e, ins) {
     axis = ''
     return
   }
-  var dx = lastX - startX
-  var open = dx < -56
-  var row = ins.selectComponent('.swipe-front')
-  if (row) {
-    row.setStyle({
-      transform: 'translateX(' + (open ? -168 : 0) + 'px)',
-      transition: 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)'
-    })
-  }
-  ins.callMethod('onSwipeEnd', { open: open })
+  var x = clampX(baseX + lastX - startX)
+  /* 从哪一侧出发，就只需滑过三分之一 */
+  var open = baseX ? x < OPEN_X + 56 : x < -56
+  e.instance.getState().open = open
+  e.instance.setStyle({ transform: 'translateX(' + (open ? OPEN_X : 0) + 'px)', transition: EASE })
   axis = ''
+}
+
+/* 页面递增 swipeSeq 时收回所有滑开的行 */
+function closeRow(seq, oldSeq, ins, instance) {
+  if (!instance.getState().open) return
+  instance.getState().open = false
+  instance.setStyle({ transform: 'translateX(0px)', transition: EASE })
 }
 
 module.exports = {
   touchstart: touchstart,
   touchmove: touchmove,
-  touchend: touchend
+  touchend: touchend,
+  closeRow: closeRow
 }

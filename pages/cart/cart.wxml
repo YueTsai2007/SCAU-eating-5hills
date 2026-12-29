@@ -27,6 +27,7 @@
             bindtouchstart="{{swipe.touchstart}}"
             bindtouchmove="{{swipe.touchmove}}"
             bindtouchend="{{swipe.touchend}}"
+            prop="{{swipeSeq}}" change:prop="{{swipe.closeRow}}"
           >
             <view class="check {{item.done ? 'on' : ''}}"
               hover-class="press-hover" hover-stay-time="70"
