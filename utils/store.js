@@ -264,6 +264,17 @@ function assembleFromUser(user) {
   return d;
 }
 
+/**
+ * 整包存储时期发布过的菜单里最大的 [店铺 id, 菜品 id]。
+ * 那时本机新增的条目没有 custom 标记，但编号一定大于当时的最大值，据此认出来。
+ */
+const LEGACY_MAX_IDS = { 130: [184, 3205], 142: [188, 3425], 148: [193, 3486], 149: [193, 3486] };
+
+function legacyCustomTest(seedVersion, slot, officialIds) {
+  const max = LEGACY_MAX_IDS[seedVersion];
+  return (x) => !!x.custom || (max ? x.id > max[slot] : !officialIds[x.id]);
+}
+
 function sameItem(official, custom, kind) {
   if (official.name !== custom.name) return false;
   return kind === 'shops'
@@ -393,13 +404,13 @@ function migrateRaw(raw) {
   user.prefs = prefsUtil.normalizePrefs(raw.prefs);
 
   const menu = activeMenu();
-  const seedShopIds = seedIdSet(menu.shops);
-  const seedDishIds = seedIdSet(menu.dishes);
+  const isMyShop = legacyCustomTest(raw.seedVersion, 0, seedIdSet(menu.shops));
+  const isMyDish = legacyCustomTest(raw.seedVersion, 1, seedIdSet(menu.dishes));
 
   (Array.isArray(raw.shops) ? raw.shops : []).forEach((s) => {
     if (!s) return;
     if (s.imageId) user.imageIds.shops[s.id] = s.imageId;
-    if (s.custom || !seedShopIds[s.id]) {
+    if (isMyShop(s)) {
       user.customShops.push({
         id: s.id, hallId: s.hallId, name: s.name,
         description: s.description || '', imageId: s.imageId || null,
@@ -413,7 +424,7 @@ function migrateRaw(raw) {
   (Array.isArray(raw.dishes) ? raw.dishes : []).forEach((x) => {
     if (!x) return;
     if (x.imageId) user.imageIds.dishes[x.id] = x.imageId;
-    if (x.custom || !seedDishIds[x.id]) {
+    if (isMyDish(x)) {
       user.customDishes.push({
         id: x.id, shopId: x.shopId, name: x.name,
         category: x.category || '推荐', description: x.description || '',

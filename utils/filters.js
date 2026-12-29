@@ -8,6 +8,7 @@ const SPICY_RE = /辣|麻辣|香辣|麻辣烫|水煮|剁椒|泡椒|酸辣|香锅
 const SOUP_RE = /汤粉|汤面|米粉|米线|拉面|牛肉面|云吞|馄饨|汤粉王|粉面/;
 const BREAKFAST_RE = /早餐|粥|包点|饼类|肠粉|拉肠|豆浆|油条|包子|蒸饺|米粉/;
 const NIGHT_RE = /夜宵|烧烤|烤串|炸串|烤鱼|小龙虾/;
+const CLOSED_RE = /已闭店|已停业|暂停营业/;
 const DRINK_RE = /饮品|饮料|奶茶|果茶|甜品|糖水|双皮奶|果汁/;
 
 function dishPrice(dish) {
@@ -88,6 +89,7 @@ function buildRandomPool(d, prefs, opts) {
   (d.halls || []).forEach((h) => { idxHall[h.id] = h; });
   const pool = [];
   (d.shops || []).forEach((shop) => {
+    if (CLOSED_RE.test(shop.name)) return;
     if (hallFilter.length && hallFilter.indexOf(shop.hallId) < 0) return;
     if (p.random.avoidBlacklist && prefsUtil.markOf(p, 'shops', shop.id) === 'ban') return;
     const hall = idxHall[shop.hallId];

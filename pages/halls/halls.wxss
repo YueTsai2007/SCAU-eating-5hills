@@ -49,7 +49,7 @@ page {
   flex: 1;
   min-width: 0;
   font-size: 27rpx;
-  color: #A8B0A8;
+  color: #6B756E;
 }
 
 .quick-filters {
@@ -93,7 +93,7 @@ page {
 
 .rnd-label {
   font-size: 22rpx;
-  color: #7C867E;
+  color: #66706A;
   margin-bottom: 8rpx;
 }
 
@@ -194,10 +194,6 @@ page {
 }
 
 /* 店铺卡片上的赞踩数 */
-.vote-info {
-  color: #176342;
-  font-weight: 600;
-}
 
 /* 排行榜弹窗 */
 .rank-list {
@@ -220,7 +216,7 @@ page {
   text-align: center;
   border-radius: 50%;
   background: #F0F3EF;
-  color: #7C867E;
+  color: #66706A;
   font-size: 26rpx;
   font-weight: 700;
   margin-right: 20rpx;
@@ -255,7 +251,7 @@ page {
 
 .rank-where {
   font-size: 22rpx;
-  color: #7C867E;
+  color: #66706A;
   margin-top: 6rpx;
 }
 
@@ -268,7 +264,7 @@ page {
 }
 
 .rank-down {
-  color: #A8B0A8;
+  color: #6B756E;
   font-weight: 400;
 }
 
@@ -403,7 +399,7 @@ page {
 
 .dice-result-meta {
   font-size: 27rpx;
-  color: #7C867E;
+  color: #66706A;
   margin-top: 14rpx;
 }
 
@@ -426,7 +422,7 @@ page {
 
 .greet-sub {
   font-size: 26rpx;
-  color: #7C867E;
+  color: #66706A;
   margin-top: 8rpx;
 }
 
@@ -479,7 +475,7 @@ page {
 
 .side-name {
   font-size: 24rpx;
-  color: #7C867E;
+  color: #66706A;
   line-height: 1.35;
 }
 
@@ -525,62 +521,6 @@ page {
 }
 
 /* 店铺卡片 */
-.shop-card {
-  display: flex;
-  align-items: center;
-  background: #ffffff;
-  border: 1rpx solid var(--border-subtle, #E6E8EB);
-  border-radius: 36rpx;
-  padding: 24rpx;
-  margin-bottom: 18rpx;
-  overflow: hidden;
-  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.shop-emoji {
-  font-size: 60rpx;
-}
-
-.info {
-  margin: 0 20rpx 0 22rpx;
-  min-width: 0;
-}
-
-.shop-name {
-  font-size: 30rpx;
-  font-weight: 600;
-  color: #202720;
-  line-height: 1.4;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  word-break: break-all;
-}
-
-.shop-name .floor-badge {
-  white-space: nowrap;
-}
-
-.shop-desc {
-  font-size: 22rpx;
-  color: #7C867E;
-  margin-top: 10rpx;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-}
-
-.shop-meta {
-  font-size: 22rpx;
-  color: #31845D;
-  margin-top: 16rpx;
-}
-
-.del {
-  flex-shrink: 0;
-}
 
 .tail-space {
   height: calc(150rpx + env(safe-area-inset-bottom));
@@ -638,7 +578,6 @@ page {
   .dice-result,
   .side-item,
   .side-item.on,
-  .shop-card,
   .floor-chip,
   .floor-chip.on {
     animation: none !important;
@@ -649,19 +588,8 @@ page {
 .floor-note {
   flex-basis: 100%;
   font-size: 22rpx;
-  color: #A8B0A8;
+  color: #6B756E;
   padding: 0 4rpx;
-}
-
-.floor-badge {
-  display: inline-block;
-  font-size: 20rpx;
-  color: #176342;
-  background: #E8F3EC;
-  border-radius: 8rpx;
-  padding: 2rpx 12rpx;
-  margin-left: 10rpx;
-  vertical-align: middle;
 }
 
 .hall-chips {

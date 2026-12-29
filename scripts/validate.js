@@ -1337,9 +1337,6 @@ function testLayoutHelpers() {
   }
   assert(layout.thinTrendLabels(weekBars).every((b) => b.showValue), 'week trend keeps every value label');
 
-  assert(layout.isEdgeBackGesture(10, 375), 'left edge swipe is treated as system back');
-  assert(layout.isEdgeBackGesture(370, 375), 'right edge swipe is treated as system back');
-  assert(!layout.isEdgeBackGesture(80, 375), 'inset swipe is not an edge-back gesture');
 }
 
 function testHighlightAndRecent() {
@@ -1688,6 +1685,117 @@ async function testSecondReview(seed) {
   cloudHandler = null;
 }
 
+function testUiDetails(seed) {
+  const store = require('../utils/store');
+  resetStorage();
+  store.resetCache();
+  store.init();
+  store.load();
+  cloudHandler = () => ({ ok: true, summary: {} });
+  const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+  const plain = seed.dishes.find((d) => d.price && !d.sizes);
+  const shop = store.shopById(plain.shopId);
+  const hall = store.hallById(shop.hallId);
+
+  const page = mountPage('pages/shop/shop.js', { shopId: String(plain.shopId) });
+  page.refresh(true);
+  page.openDishMenu({ detail: { id: plain.id } });
+  assertEqual(page.data.dishMenu.name, plain.name, 'dish menu opens for the tapped dish');
+  page.menuMark(tapOn({ mark: 'fav' }));
+  page.onHide();
+  assert(store.getPrefs().favDishes.indexOf(plain.id) >= 0 && !page.data.dishMenu, 'favoriting from the dish menu saves and closes it');
+  assertEqual(page.findDish(plain.id).mark, 'fav', 'the dish card shows the new mark without a full refresh');
+  page.openDishMenu({ detail: { id: plain.id } });
+  page.menuNote();
+  page.onNoteInput({ detail: { value: '少盐' } });
+  page.saveNote();
+  assertEqual(store.getPrefs().notes.dishes[plain.id], '少盐', 'note can be written from the dish menu');
+  page.openDishMenu({ detail: { id: plain.id } });
+  assert(page.data.dishMenu.mark === 'fav' && page.data.dishMenu.note === '少盐' && !page.data.dishMenu.custom, 'dish menu reflects saved mark and note');
+  const share = page.onShareAppMessage({ from: 'button', target: { dataset: { dishId: plain.id } } });
+  assert(share.path.indexOf('dishId=' + plain.id) > 0, 'sharing from the dish menu links to the dish');
+  page.onHide();
+
+  const shopWxml = read('pages/shop/shop.wxml');
+  assertEqual((shopWxml.match(/\{\{shopName\}\}/g) || []).length, 1, 'shop name appears once');
+  assert(/open-type="share" data-dish-id="\{\{dishMenu\.id\}\}"/.test(shopWxml), 'dish menu keeps a native share button');
+  const dishWxml = read('components/dish-row/index.wxml');
+  assert(/wx:if="\{\{description\}\}"/.test(dishWxml) && !/description \|\| category/.test(dishWxml), 'dish card does not repeat the category as description');
+
+  store.addToCart(plain.id, '', 2);
+  const cart = mountPage('pages/cart/cart.js');
+  cart.refresh(true);
+  assert(cart.data.groups[0].where.indexOf(hall.name) === 0, 'cart shows which hall the shop is in');
+  assertEqual(cart.data.todoText, '¥' + (plain.price * 2 / 100).toFixed(2), 'cart shows the amount still to eat');
+  store.toggleCartDone(plain.id, '', '');
+  cart.refresh(true);
+  assertEqual(cart.data.todoText, '', 'eaten dishes leave the remaining amount');
+  assert(!/disabled="\{\{!doneCount\}\}"/.test(read('pages/cart/cart.wxml')), 'clear button is hidden instead of looking tappable');
+
+  const profile = mountPage('pages/profile/profile.js');
+  for (let i = 0; i < 4; i++) profile.tapVersion();
+  assert(!profile.data.showTools, 'maintainer tools stay hidden by default');
+  profile.tapVersion();
+  assert(profile.data.showTools, 'five taps on the version reveal maintainer tools');
+  assert(/查看结果/.test(read('components/shop-card/index.wxml')) && /variant="hall"/.test(read('pages/search/search.wxml')), 'search hall cards say they lead to results');
+
+  const luminance = (hex) => [1, 3, 5].map((i) => parseInt(hex.substr(i, 2), 16) / 255)
+    .map((c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)))
+    .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+  const secondary = /--text-secondary:\s*(#[0-9A-Fa-f]{6})/.exec(read('app.wxss'))[1];
+  const page0 = luminance('#F6F7F9');
+  assert((page0 + 0.05) / (luminance(secondary) + 0.05) >= 4.5, 'secondary text keeps 4.5:1 contrast on the page background');
+  wxssFiles().forEach((file) => {
+    const css = read(file);
+    assert(!/#7C867E|#A8B0A8/i.test(css), file + ' does not use the old low-contrast greys');
+    parseWxss(css).forEach((r) => r.decls.filter((d) => d[0] === 'font-size').forEach((d) => {
+      const rpx = /^([\d.]+)rpx$/.exec(d[1]);
+      const px = /^([\d.]+)px$/.exec(d[1]);
+      assert(!(rpx && Number(rpx[1]) < 20) && !(px && Number(px[1]) < 11), file + ' ' + r.selector + ' text is not smaller than 20rpx / 11px');
+    }));
+  });
+  cloudHandler = null;
+}
+
+function testFinalReview(seed) {
+  const store = require('../utils/store');
+  /* v142 的整包存储：自加菜没有 custom 标记，编号会被后来的官方菜占用 */
+  const released = 3425;
+  const clash = seed.dishes.find((d) => d.id === released + 1);
+  assert(clash, 'fixture: the current menu uses the id right after the v142 maximum');
+  resetStorage();
+  storage.hc_data = {
+    seedVersion: 142,
+    halls: seed.halls,
+    shops: seed.shops.filter((s) => s.id <= 188).concat([{ id: 168, hallId: 3, name: '已下架的店', floor: 2 }]),
+    dishes: seed.dishes.filter((d) => d.id <= released).concat([{ id: released + 1, shopId: 1, name: '旧自加菜', category: '推荐', price: 990 }]),
+    cart: [{ dishId: released + 1, shopId: 1, dishName: '旧自加菜', price: 990, quantity: 1, note: '', size: '' }],
+    orders: []
+  };
+  store.resetCache();
+  const d = store.load();
+  assert(d.dishes.some((x) => x.name === '旧自加菜' && x.custom), 'unmarked custom dish from an old release survives the upgrade');
+  assertEqual(d.cart[0].dishName, '旧自加菜', 'cart keeps pointing at the old custom dish');
+  assertEqual(store.dishById(clash.id).name, clash.name, 'official dish keeps the contested id');
+  assert(!d.shops.some((s) => s.name === '已下架的店'), 'shops retired by the menu do not linger as custom shops');
+
+  const filters = require('../utils/filters');
+  assert(seed.shops.some((s) => /已闭店/.test(s.name)) && !filters.buildRandomPool(d, store.getPrefs(), {}).some((x) => /已闭店/.test(x.shopName)), 'random pick skips closed shops');
+  const share = require('../utils/share');
+  assertEqual(share.shopSharePath(1, store.CUSTOM_ID_BASE), '/pages/shop/shop?id=1', 'sharing a custom dish links to the shop only');
+
+  const shopWxml = fs.readFileSync(path.join(root, 'pages/shop/shop.wxml'), 'utf8');
+  assert(/wx:if="\{\{!shopMissing\}\}" class="shop-head/.test(shopWxml), 'a missing shop offers no actions to add or mark');
+
+  /* 组件里的类名不在页面样式里重复定义，否则外观取决于样式加载顺序 */
+  const simple = (file) => parseWxss(fs.readFileSync(path.join(root, file), 'utf8')).filter((r) => /^\.[\w-]+$/.test(r.selector)).map((r) => r.selector);
+  [['pages/halls/halls.wxss', 'shop-card'], ['pages/shops/shops.wxss', 'shop-card'], ['pages/search/search.wxss', 'shop-card'], ['pages/shop/shop.wxss', 'dish-row']].forEach(([page, comp]) => {
+    const own = simple('components/' + comp + '/index.wxss');
+    const both = simple(page).filter((c) => own.indexOf(c) >= 0 && c !== '.share-mini');
+    assertEqual(both.join(' '), '', page + ' does not restyle ' + comp);
+  });
+}
+
 async function main() {
   const seed = require('../data/seed');
   validateSeed(seed);
@@ -1714,6 +1822,8 @@ async function main() {
   await testPageRegressions(seed);
   testSwipeRows();
   await testSecondReview(seed);
+  testUiDetails(seed);
+  testFinalReview(seed);
 
   console.log('passed:', passed);
   console.log('failed:', failed);

@@ -13,7 +13,7 @@
       bindinput="onSearch"
       bindconfirm="onConfirm"
     />
-    <view wx:if="{{kw}}" class="search-clear hit-target" hover-class="press-hover" hover-stay-time="70" bindtap="clearSearch">✕</view>
+    <view wx:if="{{kw}}" class="search-clear hit-target" hover-class="press-hover" hover-stay-time="70" aria-role="button" aria-label="清除" bindtap="clearSearch"><text class="search-clear-ico">✕</text></view>
   </view>
   </view>
 
@@ -40,6 +40,7 @@
         wx:for="{{searchHalls}}"
         wx:key="hallId"
         shop="{{item}}"
+        variant="hall"
         bind:open="tapSearchHall"
       />
       </view>

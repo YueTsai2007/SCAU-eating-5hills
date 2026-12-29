@@ -3,7 +3,6 @@
  * 不依赖页面实例；微信 API 缺失时回落到安全默认值，便于脚本校验。
  */
 const CLOUD_TIMEOUT_MS = 4500;
-const EDGE_GUARD_PX = 24;
 
 const DEFAULT_WINDOW = {
   windowWidth: 375,
@@ -160,26 +159,6 @@ function pageLayoutData(extra) {
   }, extra || {});
 }
 
-function bindPage(page, apply) {
-  if (!page) return function () {};
-  const sync = function () {
-    const data = pageLayoutData();
-    if (typeof apply === 'function') apply(data);
-    else if (page.setData) page.setData(data);
-  };
-  sync();
-  const off = onWindowResize(sync);
-  page._layoutOff = off;
-  return off;
-}
-
-function unbindPage(page) {
-  if (page && typeof page._layoutOff === 'function') {
-    page._layoutOff();
-    page._layoutOff = null;
-  }
-}
-
 function todayKey(now) {
   const d = now || new Date();
   const p = (n) => (n < 10 ? '0' + n : '' + n);
@@ -227,13 +206,6 @@ function thinTrendLabels(bars, opts) {
   });
 }
 
-function isEdgeBackGesture(x, windowWidth, edge) {
-  const w = Number(windowWidth) || DEFAULT_WINDOW.windowWidth;
-  const guard = edge == null ? EDGE_GUARD_PX : Number(edge);
-  const px = Number(x) || 0;
-  return px <= guard || px >= (w - guard);
-}
-
 function withTimeout(promise, ms, message) {
   const timeout = ms || CLOUD_TIMEOUT_MS;
   return new Promise((resolve, reject) => {
@@ -259,7 +231,6 @@ function withTimeout(promise, ms, message) {
 
 module.exports = {
   CLOUD_TIMEOUT_MS,
-  EDGE_GUARD_PX,
   TREND_LABEL_GAP,
   DEFAULT_WINDOW,
   getWindowInfo,
@@ -270,10 +241,7 @@ module.exports = {
   detectGlassDowngrade,
   onWindowResize,
   pageLayoutData,
-  bindPage,
-  unbindPage,
   todayKey,
   thinTrendLabels,
-  isEdgeBackGesture,
   withTimeout
 };

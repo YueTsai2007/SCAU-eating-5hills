@@ -1,5 +1,3 @@
-const motion = require('../../utils/motion');
-
 Component({
   options: {
     pureDataPattern: /^_/,
@@ -16,8 +14,7 @@ Component({
   },
 
   data: {
-    innerScrollTop: 0,
-    _exitTimer: 0
+    innerScrollTop: 0
   },
 
   observers: {
@@ -40,10 +37,6 @@ Component({
 
     onWxsDismiss() {
       this.triggerEvent('close');
-    },
-
-    playClose(done) {
-      motion.playExit(this, 'leaving', '_exitTimer', done);
     }
   }
 });

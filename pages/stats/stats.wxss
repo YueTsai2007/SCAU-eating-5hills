@@ -39,7 +39,7 @@ page {
 
 .h-sub {
   font-size: 22rpx;
-  color: #7C867E;
+  color: #66706A;
   margin-left: 22rpx;
   margin-top: 4rpx;
 }
@@ -86,7 +86,7 @@ page {
   text-align: center;
   margin-top: 18rpx;
   font-size: 26rpx;
-  color: #7C867E;
+  color: #66706A;
 }
 
 .month-arrow {
@@ -181,7 +181,7 @@ page {
 
 .kpi-label {
   font-size: 22rpx;
-  color: #7C867E;
+  color: #66706A;
 }
 
 .kpi-num {
@@ -209,7 +209,7 @@ page {
 
 .insight-k {
   font-size: 24rpx;
-  color: #7C867E;
+  color: #66706A;
 }
 
 .insight-v {
@@ -267,8 +267,8 @@ page {
 
 .bar-val {
   height: 36rpx;
-  font-size: 16rpx;
-  color: #7C867E;
+  font-size: 20rpx;
+  color: #66706A;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -302,8 +302,8 @@ page {
 
 .bar-label {
   margin-top: 8rpx;
-  font-size: 18rpx;
-  color: #7C867E;
+  font-size: 20rpx;
+  color: #66706A;
 }
 
 .dist-row {
@@ -334,7 +334,7 @@ page {
 
 .dist-meta {
   font-size: 22rpx;
-  color: #7C867E;
+  color: #66706A;
   font-variant-numeric: tabular-nums;
 }
 
@@ -378,7 +378,7 @@ page {
   text-align: center;
   border-radius: 50%;
   background: #F0F3EF;
-  color: #7C867E;
+  color: #66706A;
   font-size: 22rpx;
   font-weight: 700;
   margin-right: 16rpx;
@@ -428,7 +428,7 @@ page {
 
 .rank-spend {
   font-size: 20rpx;
-  color: #7C867E;
+  color: #66706A;
   font-variant-numeric: tabular-nums;
 }
 
@@ -538,7 +538,7 @@ page {
 
 .empty-sub {
   font-size: 24rpx;
-  color: #7C867E;
+  color: #66706A;
   margin-top: 12rpx;
 }
 
@@ -561,7 +561,7 @@ page {
 }
 
 .muted {
-  color: #7C867E;
+  color: #66706A;
   font-weight: 400;
 }
 
@@ -698,8 +698,9 @@ page {
 @media (max-width: 360px) {
   .kpi-card { padding: 16rpx 18rpx; }
   .kpi-num { font-size: 34rpx; }
-  .kpi-label { font-size: 20rpx; }
+  .kpi-label { font-size: 22rpx; }
   .budget-meta, .budget-daily { font-size: 22rpx; }
-  .dist-meta { font-size: 20rpx; }
-  .bar-val { font-size: 14rpx; }
+  .dist-meta { font-size: 22rpx; }
+  .bar-val,
+  .bar-label { font-size: 22rpx; }
 }

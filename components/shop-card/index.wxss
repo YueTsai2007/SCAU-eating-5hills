@@ -80,8 +80,8 @@
 .floor-badge {
   display: inline-block;
   font-size: 20rpx;
-  color: #5A635D;
-  background: #F0F3EF;
+  color: #176342;
+  background: #E8F3EC;
   border-radius: 8rpx;
   padding: 2rpx 12rpx;
   margin-left: 10rpx;
@@ -90,7 +90,7 @@
 
 .shop-desc {
   font-size: 22rpx;
-  color: var(--text-secondary, #7C867E);
+  color: var(--text-secondary, #66706A);
   margin-top: 10rpx;
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -100,7 +100,7 @@
 
 .shop-meta {
   font-size: 22rpx;
-  color: #5A635D;
+  color: var(--accent, #31845D);
   margin-top: 16rpx;
   font-variant-numeric: tabular-nums;
 }

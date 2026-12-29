@@ -68,7 +68,7 @@
   border-radius: 999rpx;
   background: #31845D;
   color: #ffffff;
-  font-size: 18rpx;
+  font-size: 20rpx;
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
@@ -112,7 +112,7 @@
     height: 16px;
     padding: 0 4px;
     line-height: 16px;
-    font-size: 10px;
+    font-size: 11px;
     box-sizing: border-box;
   }
 }

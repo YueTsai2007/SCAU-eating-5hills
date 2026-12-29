@@ -26,8 +26,7 @@ Component({
     note: '',
     price: { market: true, yen: '', int: '时价', dec: '', suffix: '' },
     nameSegs: [],
-    imgFailed: false,
-    _rev: 0
+    imgFailed: false
   },
 
   observers: {
@@ -79,21 +78,8 @@ Component({
       });
     },
 
-    onMark(e) {
-      this.triggerEvent('mark', {
-        id: this.data.id,
-        mark: e.currentTarget.dataset.mark
-      });
-    },
-
-    onNote() {
-      this.triggerEvent('note', { id: this.data.id });
-    },
-
-    onDelete() {
-      this.triggerEvent('delete', { id: this.data.id });
-    },
-
-    noop() {}
+    onMore() {
+      this.triggerEvent('more', { id: this.data.id });
+    }
   }
 });
