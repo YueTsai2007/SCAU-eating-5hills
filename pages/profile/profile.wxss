@@ -133,18 +133,34 @@
   flex-shrink: 0;
 }
 
+.who { margin-left: 24rpx; }
+.who-tag { margin-top: 14rpx; }
+.about-text { margin-top: 16rpx; }
+
 @media (min-width: 600px) {
+  .who { margin-left: 14px; }
+  .who-tag { margin-top: 6px; }
+  .about-text { margin-top: 10px; }
   .page {
     max-width: 880px;
     margin: 0 auto;
-    padding: 16px 20px calc(88px + env(safe-area-inset-bottom));
+    padding: 16px 20px calc(100px + env(safe-area-inset-bottom));
+    box-sizing: border-box;
   }
-  .avatar { width: 52px; height: 52px; font-size: 24px; border-radius: 14px; }
+  .avatar { width: 48px; height: 48px; font-size: 22px; border-radius: 14px; }
   .email { font-size: 17px; }
-  .section-title { font-size: 16px; }
+  .section-title { font-size: 16px; margin-bottom: 8px; }
+  .about .row { margin-bottom: 4px; }
+  .export-btn { margin-top: 12px; }
+  .export-hint { font-size: 12px; margin-top: 6px; }
+  .mark-item { padding: 9px 0; }
   .mark-name { font-size: 15px; }
-  .author-title { font-size: 16px; }
-  .author-btn { font-size: 15px; padding: 12px 0; }
+  .gap { width: 12px; }
+  .gap-v { height: 12px; }
+  .author-vote { margin-top: 16px; padding-top: 16px; }
+  .author-title { font-size: 15px; }
+  .author-btns { gap: 12px; margin-top: 12px; }
+  .author-btn { font-size: 15px; padding: 10px 0; gap: 6px; }
   .author-ico { width: 22px; height: 22px; }
 }
 
