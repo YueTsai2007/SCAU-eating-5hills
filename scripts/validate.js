@@ -1597,6 +1597,97 @@ async function testPageRegressions(seed) {
   cloudHandler = null;
 }
 
+/** 用假的行和页面跑真实 swipe.wxs；page.selectComponent 与微信一致，只返回第一个匹配。 */
+function testSwipeRows() {
+  const mod = { exports: {} };
+  new Function('module', fs.readFileSync(path.join(root, 'pages/cart/swipe.wxs'), 'utf8'))(mod);
+  const swipe = mod.exports;
+  const rows = [0, 1, 2].map(() => {
+    const state = {};
+    return { x: 0, getDataset: () => ({ ww: 390 }), getState: () => state, setStyle(s) { this.x = Number(/-?\d+/.exec(s.transform)[0]); } };
+  });
+  const page = { selectComponent: () => rows[0], callMethod() {} };
+  const drag = (row, from, to) => {
+    const at = (x) => ({ instance: row, touches: [{ clientX: x, clientY: 300 }] });
+    swipe.touchstart(at(from), page);
+    swipe.touchmove(at(to), page);
+    const during = row.x;
+    swipe.touchend(at(to), page);
+    return during;
+  };
+  drag(rows[2], 300, 200);
+  assertEqual(rows.map((r) => r.x).join(), '0,0,-168', 'swiping a row moves that row, not the first one');
+  assertEqual(drag(rows[2], 200, 230), -138, 'dragging an open row continues from its open position');
+  assertEqual(rows[2].x, -168, 'a small drag back keeps the row open');
+  drag(rows[2], 200, 300);
+  assertEqual(rows[2].x, 0, 'dragging right closes the row');
+  drag(rows[1], 300, 200);
+  swipe.closeRow(1, 0, page, rows[1]);
+  assert(rows[1].x === 0 && !rows[1].getState().open, 'rows close after 打卡已吃');
+  const cartWxss = parseWxss(fs.readFileSync(path.join(root, 'pages/cart/cart.wxss'), 'utf8'));
+  assert(!cartWxss.some((r) => r.selector === '.line.done' && r.decls.some((d) => d[0] === 'opacity')), 'eaten rows stay opaque so the actions underneath do not show through');
+  assert(cartWxss.some((r) => !r.media && r.selector === '.swipe-act' && r.decls.some((d) => d[0] === 'width' && d[1] === '84px')), 'the two swipe actions fill the 168px swipe distance');
+}
+
+async function testSecondReview(seed) {
+  const store = require('../utils/store');
+  const likes = require('../utils/likes');
+  const RealDate = Date;
+  resetStorage();
+  store.resetCache();
+  store.init();
+  store.load();
+  likes.resetForTest();
+  const plain = seed.dishes.find((d) => d.price && !d.sizes);
+  cloudHandler = (data) => (data.action === 'summary' ? { ok: true, summary: { 's:1': { up: 5, down: 0 } } } : { ok: true });
+  await likes.get('s:1');
+  likes.vote('s:1', 1);
+  await likes.flushNow();
+  global.Date = class extends RealDate {
+    constructor(...args) { if (args.length) super(...args); else super(RealDate.now() + 86400000); }
+    static now() { return RealDate.now() + 86400000; }
+  };
+  cloudHandler = null;
+  const nextDay = await likes.get('s:1');
+  global.Date = RealDate;
+  assertEqual(nextDay.up + '/' + nextDay.my, '6/0', 'yesterday vote stays in the total when the next day starts offline');
+  likes.resetForTest();
+
+  let observers = 0;
+  wx.createIntersectionObserver = () => {
+    observers += 1;
+    return { relativeTo() { return this; }, observe() {}, disconnect() { observers -= 1; } };
+  };
+  cloudHandler = () => ({ ok: true, summary: {} });
+  const mine = store.addDish(plain.shopId, '自加投票菜', '推荐', '', 900);
+  const page = mountPage('pages/shop/shop.js', { shopId: String(plain.shopId) });
+  page.onShow();
+  page.onHide();
+  page.onShow();
+  assertEqual(observers, 1, 'category highlight keeps following the scroll after returning to the page');
+  await wait(20);
+  assert(page._likesData['d:' + plain.id] && !page._likesData['d:' + mine], 'custom dishes do not take part in shared votes');
+  page.onFeedbackInput({ currentTarget: { dataset: { field: 'detail' } }, detail: { value: 'x' } });
+  page.pickFeedbackDish(tapOn({ id: plain.id }));
+  page.onFeedbackInput({ currentTarget: { dataset: { field: 'dishName' } }, detail: { value: '另一道菜' } });
+  assertEqual(page.data.feedbackForm.dishId, 0, 'typing another dish name drops the previously picked dish');
+  page.onHide();
+  delete wx.createIntersectionObserver;
+
+  const filters = require('../utils/filters');
+  assert(!filters.matchTag({ id: 1, name: '葱花饼', category: '饼类', price: 500 }, { name: '酱香饼', description: '煎饼 · 糖水' }, 'drink'), 'shop description does not turn every dish into a drink');
+
+  resetStorage();
+  store.resetCache();
+  store.init();
+  const menuSync = reload('../utils/menuSync');
+  cloudHandler = (data) => (data.action === 'manifest' ? { ok: true, manifest: { version: seed.version + 1 } } : { ok: false, error: '断网' });
+  await menuSync.checkForUpdate({});
+  const retry = await menuSync.checkForUpdate({});
+  assert(!retry.skipped, 'a failed menu download does not start the cooldown');
+  cloudHandler = null;
+}
+
 async function main() {
   const seed = require('../data/seed');
   validateSeed(seed);
@@ -1621,6 +1712,8 @@ async function main() {
   testHighlightAndRecent();
   testStoreRegressions(seed);
   await testPageRegressions(seed);
+  testSwipeRows();
+  await testSecondReview(seed);
 
   console.log('passed:', passed);
   console.log('failed:', failed);
