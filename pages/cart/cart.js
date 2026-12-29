@@ -15,11 +15,12 @@ Page({
 
   onShow() {
     if (typeof this.getTabBar === 'function' && this.getTabBar()) {
-      this.getTabBar().setData({ selected: 1 });
+      const bar = this.getTabBar();
+      if (bar.data.selected !== 1) bar.setData({ selected: 1 });
     }
     this.refresh();
     this.unsubscribe();
-    this._unsub = getApp().subscribe(() => this.refresh());
+    this._unsub = getApp().subscribe(() => this.refresh(true));
   },
 
   onHide() { this.unsubscribe(); },
@@ -32,7 +33,11 @@ Page({
     }
   },
 
-  refresh() {
+  refresh(force) {
+    const rev = store.revision();
+    if (!force && this._ready && this._storeRev === rev) return;
+    this._storeRev = rev;
+    this._ready = true;
     const d = store.load();
     const lines = d.cart.slice().sort((a, b) => a.shopId - b.shopId || a.dishId - b.dishId);
     const byShop = {};
@@ -66,7 +71,7 @@ Page({
     const { dishid, note, size, delta } = e.currentTarget.dataset;
     sync.markLocalChange();
     store.changeCartQuantity(Number(dishid), note, Number(delta), size);
-    this.refresh();
+    this.refresh(true);
     sync.scheduleSync();
   },
 
@@ -74,7 +79,7 @@ Page({
     const { dishid, note, size } = e.currentTarget.dataset;
     sync.markLocalChange();
     store.toggleCartDone(Number(dishid), note, size);
-    this.refresh();
+    this.refresh(true);
     sync.scheduleSync();
     const line = store.load().cart.find((l) =>
       l.dishId === Number(dishid) && (l.note || '') === (note || '') && (l.size || '') === (size || ''));
@@ -87,7 +92,7 @@ Page({
     if (!this.data.doneCount) return;
     sync.markLocalChange();
     store.clearDoneCartLines();
-    this.refresh();
+    this.refresh(true);
     sync.scheduleSync();
     wx.showToast({ title: '已清理吃过的', icon: 'success' });
   },

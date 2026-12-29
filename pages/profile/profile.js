@@ -22,12 +22,16 @@ Page({
 
   onShow() {
     if (typeof this.getTabBar === 'function' && this.getTabBar()) {
-      this.getTabBar().setData({ selected: 3 });
+      const bar = this.getTabBar();
+      if (bar.data.selected !== 3) bar.setData({ selected: 3 });
     }
     this.refresh();
     /* 作者点赞：本地即时显示（含自己的票），后台拉汇总校准 */
     likes.get(AUTHOR_TARGET).then((v) => {
-      if (v) this.setData({ authorLikes: v });
+      if (!v) return;
+      const cur = this.data.authorLikes;
+      if (cur && cur.up === v.up && cur.down === v.down && cur.my === v.my) return;
+      this.setData({ authorLikes: v });
     });
   },
 
@@ -63,6 +67,10 @@ Page({
   },
 
   refresh() {
+    const rev = store.revision();
+    if (this._ready && this._storeRev === rev) return;
+    this._storeRev = rev;
+    this._ready = true;
     const d = store.load();
     this.setData({
       shopCount: d.shops.length,

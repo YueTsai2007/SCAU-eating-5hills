@@ -63,7 +63,7 @@
         data-floor="{{item.floor}}"
         bindtap="openShop"
       >
-        <image wx:if="{{item.image}}" class="menu-img thumb" src="{{item.image}}" mode="aspectFill" />
+        <image wx:if="{{item.image}}" class="menu-img thumb" src="{{item.image}}" mode="aspectFill" lazy-load />
         <view wx:else class="menu-img thumb shop-emoji">🍲</view>
         <view class="grow info">
           <view class="shop-name">{{item.name}} <text wx:if="{{showFloorBar}}" class="floor-badge">{{item.floor}}楼</text></view>

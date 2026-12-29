@@ -1,20 +1,39 @@
 /**
  * 菜品搜索：全量匹配后再排序、按食堂汇总。
  * 渲染分页由页面自己做（SEARCH_PAGE），这里不截断命中结果。
+ * 优先使用 store 内存索引与预计算的小写菜名，避免每次搜索重建映射。
  */
+let cachedSource = null;
+let cachedIndex = null;
+
+function storeApi() {
+  return require('./store');
+}
+
+function indexFor(d) {
+  const store = storeApi();
+  if (d && store.peek && store.peek() === d) return store.getIndex();
+  if (cachedSource === d && cachedIndex) return cachedIndex;
+  cachedSource = d;
+  cachedIndex = store.buildIndex(d || {});
+  return cachedIndex;
+}
+
 function searchDishes(d, kw, formatYuan) {
-  const hallMap = {};
-  (d.halls || []).forEach((h) => { hallMap[h.id] = h; });
-  const shopMap = {};
-  (d.shops || []).forEach((s) => { shopMap[s.id] = s; });
+  const idx = indexFor(d);
+  const hallMap = idx.hallById;
+  const shopMap = idx.shopById;
+  const needle = String(kw || '').toLowerCase();
   const whereOf = (shop) => {
     const hall = hallMap[shop.hallId];
     const multi = hall && Array.isArray(hall.floors) && hall.floors.length >= 2;
     return hall ? (multi && shop.floor ? hall.name + ' ' + shop.floor + '楼' : hall.name) : '';
   };
   const results = [];
-  (d.dishes || []).forEach((dish) => {
-    if (!dish || !dish.name || dish.name.indexOf(kw) < 0) return;
+  (idx.searchRows || []).forEach((row) => {
+    const dish = row.dish;
+    if (!dish || !dish.name) return;
+    if (row.nameLower.indexOf(needle) < 0 && dish.name.indexOf(kw) < 0) return;
     const shop = shopMap[dish.shopId];
     let priceText = dish.price ? formatYuan(dish.price) : '';
     if (Array.isArray(dish.sizes) && dish.sizes.length) {

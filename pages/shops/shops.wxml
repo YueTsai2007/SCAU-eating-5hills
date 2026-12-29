@@ -14,7 +14,7 @@
     data-name="{{item.name}}"
     bindtap="openShop"
   >
-    <image wx:if="{{item.image}}" class="menu-img thumb" src="{{item.image}}" mode="aspectFill" />
+    <image wx:if="{{item.image}}" class="menu-img thumb" src="{{item.image}}" mode="aspectFill" lazy-load />
     <view wx:else class="menu-img thumb shop-emoji">🍲</view>
     <view class="grow info">
       <view class="shop-name">{{item.name}}</view>

@@ -20,7 +20,7 @@ Page({
   onShow() {
     this.refresh();
     this.unsubscribe();
-    this._unsub = getApp().subscribe(() => this.refresh());
+    this._unsub = getApp().subscribe(() => this.refresh(true));
   },
 
   onHide() { this.unsubscribe(); },
@@ -35,17 +35,19 @@ Page({
     }
   },
 
-  refresh() {
-    const d = store.load();
-    const list = d.shops
-      .filter((s) => s.hallId === this.data.hallId)
-      .sort((a, b) => b.id - a.id);
+  refresh(force) {
+    const rev = store.revision();
+    if (!force && this._ready && this._storeRev === rev && this._shownHall === this.data.hallId) return;
+    this._storeRev = rev;
+    this._shownHall = this.data.hallId;
+    this._ready = true;
+    const list = store.shopsOfHall(this.data.hallId).slice().sort((a, b) => b.id - a.id);
     const shops = list.map((s) => ({
       id: s.id,
       name: s.name,
       description: s.description || '',
       imageId: s.imageId,
-      dishCount: d.dishes.filter((x) => x.shopId === s.id).length,
+      dishCount: store.dishCountOfShop(s.id),
       image: store.localImage('shops', s.id) || shopImage.get(s.name, s.description)
     }));
     this.setData({ shops });

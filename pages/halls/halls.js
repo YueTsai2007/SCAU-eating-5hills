@@ -15,11 +15,33 @@ function seedShopIds() {
   return _seedShopIds;
 }
 
+let _seedOrder = null;
+function seedOrder() {
+  if (!_seedOrder) {
+    _seedOrder = {};
+    seed.shops.forEach((s, i) => { _seedOrder[s.id] = i; });
+  }
+  return _seedOrder;
+}
+
 /* 店铺位置描述：多楼层食堂带楼层号 */
 function whereOf(hallMap, shop) {
   const hall = hallMap[shop.hallId];
   const multi = hall && Array.isArray(hall.floors) && hall.floors.length >= 2;
   return hall ? (multi && shop.floor ? hall.name + ' ' + shop.floor + '楼' : hall.name) : '';
+}
+
+function votesEqual(a, b) {
+  const ak = Object.keys(a || {});
+  const bk = Object.keys(b || {});
+  if (ak.length !== bk.length) return false;
+  for (let i = 0; i < ak.length; i++) {
+    const k = ak[i];
+    const x = a[k] || {};
+    const y = b[k] || {};
+    if ((x.up || 0) !== (y.up || 0) || (x.down || 0) !== (y.down || 0)) return false;
+  }
+  return true;
 }
 
 Page({
@@ -57,17 +79,20 @@ Page({
 
   onShow() {
     if (typeof this.getTabBar === 'function' && this.getTabBar()) {
-      this.getTabBar().setData({ selected: 0 });
+      const bar = this.getTabBar();
+      if (bar.data.selected !== 0) bar.setData({ selected: 0 });
     }
     const saved = getApp().globalData.selectedHallId || 0;
     if (saved && saved !== this.data.hallId) this.setData({ hallId: saved });
     this.refresh();
     this.loadVotes();
     this.unsubscribe();
-    this._unsub = getApp().subscribe(() => this.refresh());
+    this._unsub = getApp().subscribe(() => this.refresh(true));
   },
 
   loadVotes() {
+    const rev = likes.revision();
+    if (this._likesRev === rev && this._votesReady) return;
     likes.all().then((data) => {
       const votes = {};
       Object.keys(data).forEach((k) => {
@@ -76,7 +101,9 @@ Page({
         if (!id) return;
         votes[id] = { up: data[k].up || 0, down: data[k].down || 0 };
       });
-      this.setData({ votes });
+      this._likesRev = likes.revision();
+      this._votesReady = true;
+      if (!votesEqual(this.data.votes, votes)) this.setData({ votes });
     });
   },
 
@@ -98,13 +125,22 @@ Page({
     }
   },
 
-  refresh() {
+  refresh(force) {
     const app = getApp();
+    const rev = store.revision();
+    const hallIdNow = this.data.hallId;
+    const floorIdNow = this.data.floorId || 0;
+    if (!force && this._ready && this._storeRev === rev &&
+        this._shownHall === hallIdNow && this._shownFloor === floorIdNow &&
+        this.data.status === app.globalData.status &&
+        this.data.conflict === app.globalData.conflict) {
+      return;
+    }
     const d = store.load();
-    const halls = d.halls.slice().sort((a, b) => a.sort - b.sort);
+    const halls = d.halls.slice().sort((a, b) => a.sort - b.sort).map((h) => ({ id: h.id, name: h.name }));
     let hallId = this.data.hallId;
-    if (!halls.some((h) => h.id === hallId)) hallId = halls.length ? halls[0].id : 0;
-    const hall = halls.find((h) => h.id === hallId);
+    if (!d.halls.some((h) => h.id === hallId)) hallId = d.halls.length ? halls[0].id : 0;
+    const hall = store.hallById(hallId);
     const closedFloors = hall && Array.isArray(hall.closedFloors) ? hall.closedFloors : [];
     const floors = hall && Array.isArray(hall.floors) ? hall.floors.filter((f) => closedFloors.indexOf(f) < 0) : [];
     const showFloorBar = floors.length >= 2;
@@ -112,17 +148,12 @@ Page({
     const floorNote = closedFloors.length
       ? '🚧 ' + (closedFloors.length > 1 ? closedFloors.join('、') + '楼' : closedFloors[0] + '楼') + '暂未开放'
       : '';
-    /* 稻香园等按 seed 数组顺序展示：先查每个店在数据包里的下标 */
-    const seedOrder = {};
-    seed.shops.forEach((s, i) => { seedOrder[s.id] = i; });
-    const dishCount = {};
-    d.dishes.forEach((x) => { dishCount[x.shopId] = (dishCount[x.shopId] || 0) + 1; });
-    const shops = d.shops
-      .filter((s) => s.hallId === hallId)
+    const order = seedOrder();
+    const shops = store.shopsOfHall(hallId)
       .filter((s) => !showFloorBar || !floorId || (s.floor || 1) === floorId)
       .sort((a, b) => (a.floor || 1) - (b.floor || 1) ||
-        (seedOrder[a.id] !== undefined ? seedOrder[a.id] : 999999) -
-        (seedOrder[b.id] !== undefined ? seedOrder[b.id] : 999999))
+        (order[a.id] !== undefined ? order[a.id] : 999999) -
+        (order[b.id] !== undefined ? order[b.id] : 999999))
       .map((s) => ({
         id: s.id,
         name: s.name,
@@ -130,10 +161,14 @@ Page({
         imageId: s.imageId,
         floor: s.floor || 1,
         custom: !!s.custom || !seedShopIds().has(s.id),
-        dishCount: dishCount[s.id] || 0,
+        dishCount: store.dishCountOfShop(s.id),
         image: store.localImage('shops', s.id) || shopImage.get(s.name, s.description)
       }));
     app.globalData.selectedHallId = hallId;
+    this._storeRev = store.revision();
+    this._shownHall = hallId;
+    this._shownFloor = floorId;
+    this._ready = true;
     this.setData({
       halls,
       hallId,
@@ -204,7 +239,7 @@ Page({
     if (id === this.data.hallId) return;
     this.setData({ hallId: id, floorId: 0 });
     this.resetListTop();
-    this.refresh();
+    this.refresh(true);
   },
 
   /* ----- 楼层筛选 ----- */
@@ -214,7 +249,7 @@ Page({
     if (floor === this.data.floorId) return;
     this.setData({ floorId: floor });
     this.resetListTop();
-    this.refresh();
+    this.refresh(true);
   },
 
   /* ----- 店铺 ----- */
@@ -230,7 +265,7 @@ Page({
   askDelete(e) {
     const id = Number(e.currentTarget.dataset.id);
     const shop = this.data.shops.find((s) => s.id === id);
-    if (shop) this.setData({ pending: shop });
+    if (shop) this.setData({ pending: { id: shop.id, name: shop.name } });
   },
 
   cancelDelete() { this.setData({ pending: null }); },
@@ -241,30 +276,26 @@ Page({
     sync.markLocalChange();
     store.deleteShop(shop.id);
     this.setData({ pending: null });
-    this.refresh();
+    this.refresh(true);
     sync.scheduleSync();
   },
 
   /* ----- 店铺排行榜（赞/踩切换） ----- */
 
   openRank() {
-    const d = store.load();
-    const hallMap = {};
-    d.halls.forEach((h) => { hallMap[h.id] = h; });
-    const shopMap = {};
-    d.shops.forEach((s) => { shopMap[s.id] = s; });
+    const idx = store.getIndex();
     likes.all().then((data) => {
       const list = [];
       Object.keys(data).forEach((k) => {
         if (k[0] !== 's' || k[1] !== ':') return;
-        const s = shopMap[Number(k.slice(2))];
+        const s = idx.shopById[Number(k.slice(2))];
         if (!s) return;
         list.push({
           shopId: s.id,
           name: s.name,
           up: data[k].up || 0,
           down: data[k].down || 0,
-          where: whereOf(hallMap, s),
+          where: whereOf(idx.hallById, s),
           flagged: SUSPECT_SHOPS.indexOf(s.id) >= 0
         });
       });
@@ -323,19 +354,17 @@ Page({
 
   pickRandomHall(e) {
     const hallId = Number(e.currentTarget.dataset.id) || 0;
-    const d = store.load();
-    const hallMap = {};
-    d.halls.forEach((h) => { hallMap[h.id] = h; });
-    const shops = d.shops.filter((s) => !hallId || s.hallId === hallId);
+    const idx = store.getIndex();
+    const shops = hallId ? store.shopsOfHall(hallId) : store.load().shops;
     const pool = [];
     shops.forEach((s) => {
-      const hall = hallMap[s.hallId];
+      const hall = idx.hallById[s.hallId];
       const multi = hall && Array.isArray(hall.floors) && hall.floors.length >= 2;
       const where = hall
         ? (multi && s.floor ? hall.name + ' ' + s.floor + '楼' : hall.name)
         : '';
-      d.dishes.forEach((dish) => {
-        if (dish.shopId === s.id && this.isRandomMain(dish)) {
+      store.dishesOfShop(s.id).forEach((dish) => {
+        if (this.isRandomMain(dish)) {
           pool.push({
             dishId: dish.id,
             name: dish.name,
@@ -351,7 +380,7 @@ Page({
       wx.showToast({ title: '这里还没有能随机到的菜，换个食堂吧', icon: 'none' });
       return;
     }
-    const poolName = hallId === 0 ? '全部食堂' : (hallMap[hallId] ? hallMap[hallId].name : '');
+    const poolName = hallId === 0 ? '全部食堂' : (idx.hallById[hallId] ? idx.hallById[hallId].name : '');
     this._rndPool = pool;
     this.setData({ 'rnd.poolName': poolName });
     this.spin();

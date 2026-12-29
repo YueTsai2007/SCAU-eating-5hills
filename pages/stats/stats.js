@@ -20,7 +20,8 @@ Page({
 
   onShow() {
     if (typeof this.getTabBar === 'function' && this.getTabBar()) {
-      this.getTabBar().setData({ selected: 2 });
+      const bar = this.getTabBar();
+      if (bar.data.selected !== 2) bar.setData({ selected: 2 });
     }
     const now = new Date();
     const keep = this.data.year && this.data.month;
@@ -30,7 +31,15 @@ Page({
     this.refresh();
   },
 
-  refresh() {
+  refresh(force) {
+    const rev = store.eatLogRevision();
+    if (!force && this._ready && this._logRev === rev && this._shownYear === this.data.year && this._shownMonth === this.data.month) {
+      return;
+    }
+    this._logRev = rev;
+    this._shownYear = this.data.year;
+    this._shownMonth = this.data.month;
+    this._ready = true;
     const { year, month } = this.data;
     const logs = store.loadEatLogs()
       .filter((l) => {
@@ -94,7 +103,7 @@ Page({
     month--;
     if (month < 1) { month = 12; year--; }
     this.setData({ year, month });
-    this.refresh();
+    this.refresh(true);
   },
 
   nextMonth() {
@@ -103,14 +112,14 @@ Page({
     month++;
     if (month > 12) { month = 1; year++; }
     this.setData({ year, month });
-    this.refresh();
+    this.refresh(true);
   },
 
   tapStar(e) {
     const { id, star } = e.currentTarget.dataset;
     syncMark();
     store.rateEatLog(Number(id), Number(star));
-    this.refresh();
+    this.refresh(true);
   },
 
   removeLog(e) {
@@ -124,7 +133,7 @@ Page({
       success: (res) => {
         if (!res.confirm) return;
         store.deleteEatLog(id);
-        this.refresh();
+        this.refresh(true);
       }
     });
   }

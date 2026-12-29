@@ -48,7 +48,7 @@
 
   <!-- 店铺图片横幅 -->
   <view wx:if="{{shopImage}}" class="shop-banner">
-    <image class="shop-banner-img" src="{{shopImage}}" mode="aspectFill" />
+    <image class="shop-banner-img" src="{{shopImage}}" mode="aspectFill" lazy-load />
   </view>
 
   <!-- 菜品列表 -->
@@ -69,7 +69,7 @@
         data-id="{{item.id}}"
         bindtap="openDish"
       >
-        <image wx:if="{{item.image}}" class="menu-img dish-img" src="{{item.image}}" mode="aspectFill" />
+        <image wx:if="{{item.image}}" class="menu-img dish-img" src="{{item.image}}" mode="aspectFill" lazy-load />
         <view wx:else class="menu-img dish-img dish-emoji">🍱</view>
         <view class="grow dish-info">
           <view class="dish-name">{{item.name}}</view>

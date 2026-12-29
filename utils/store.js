@@ -2,13 +2,22 @@
  * 本地数据层：对应 Android 端 SqliteMenuRepository + OfflineSyncStore 的职责。
  * 数据结构与云端快照（schemaVersion 1）字段一一对应，可与 Android 端共用账号数据。
  * 金额一律为整数「分」。
+ *
+ * 存储策略：内置菜单（seed.shops / seed.dishes）只读驻留内存；
+ * 本地只持久化用户增量（自定义店铺/菜品、清单、订单、图片覆盖、删除记录）。
+ * 旧版把整份菜单写入 hc_data 的数据会在首次加载时无感迁移。
  */
 const IMAGES_KEY = 'hc_images';
 const DATA_KEY = 'hc_data';
 const EATLOG_KEY = 'hc_eatlog';
+const STORAGE_FORMAT = 2;
 const seed = require('../data/seed');
 
 let cache = null;
+let index = null;
+let revision = 0;
+let eatLogRevision = 0;
+let imagesCache = null;
 
 const DEFAULT_HALLS = [
   { id: 1, name: '荷园', sort: 0, floors: [1, 2, 3] },
@@ -80,46 +89,29 @@ function linePrice(dish, shop, sizeName, note) {
   return (basePrice || 0) + toppingSum(shop, note);
 }
 
-/** 把清单行的菜名、店名、价格同步到当前菜单。规格失效时回退到菜品基础价。 */
-function refreshCartSnapshots(d) {
-  const dishById = {};
-  (d.dishes || []).forEach((x) => { dishById[x.id] = x; });
-  const shopById = {};
-  (d.shops || []).forEach((s) => { shopById[s.id] = s; });
-  let changed = false;
-  d.cart = (d.cart || []).filter((l) => dishById[l.dishId]).map((l) => {
-    const dish = dishById[l.dishId];
-    const shop = shopById[dish.shopId];
-    let size = l.size || '';
-    if (size && !(Array.isArray(dish.sizes) && dish.sizes.some((s) => s.name === size))) size = '';
-    const next = {
-      dishId: l.dishId,
-      shopId: dish.shopId,
-      shopName: shop ? shop.name : (l.shopName || ''),
-      dishName: dish.name,
-      price: linePrice(dish, shop, size, l.note),
-      quantity: l.quantity,
-      note: l.note || '',
-      size
-    };
-    if (l.done) next.done = true;
-    if (l.eatLogId) next.eatLogId = l.eatLogId;
-    if (next.shopName !== l.shopName || next.dishName !== l.dishName || next.price !== l.price ||
-        next.shopId !== l.shopId || (next.size || '') !== (l.size || '')) {
-      changed = true;
-    }
-    return next;
-  });
-  return changed;
+function emptyUserState() {
+  return {
+    format: STORAGE_FORMAT,
+    seedVersion: seed.version,
+    cart: [],
+    orders: [],
+    customShops: [],
+    customDishes: [],
+    removedShopIds: [],
+    removedDishIds: [],
+    imageIds: { shops: {}, dishes: {} }
+  };
 }
 
-function seedHasMenu() {
-  return (Array.isArray(seed.shops) && seed.shops.length) ||
-    (Array.isArray(seed.dishes) && seed.dishes.length);
+function asIdList(v) {
+  return Array.isArray(v) ? v.filter((id) => typeof id === 'number' || typeof id === 'string') : [];
 }
 
-/**
- * 把数据包内容套用到一份数据上：菜单以数据包为准，想吃清单保留仍存在的菜品。
+function asImageMap(v) {
+  return v && typeof v === 'object' ? v : {};
+}
+
+/** 把数据包内容套用到一份数据上：菜单以数据包为准，想吃清单保留仍存在的菜品。
  * 本机新增的店铺/菜品（custom，或旧数据里 id 不在新数据包中的项）会合并回去。
  */
 function applySeedData(d) {
@@ -193,13 +185,12 @@ function applySeedData(d) {
   return d;
 }
 
-function freshData() {
-  if (seedHasMenu()) {
-    return applySeedData({
-      cart: [],
-      orders: []
-    });
-  }
+function seedHasMenu() {
+  return (Array.isArray(seed.shops) && seed.shops.length) ||
+    (Array.isArray(seed.dishes) && seed.dishes.length);
+}
+
+function fallbackMenu() {
   return {
     halls: DEFAULT_HALLS.map((h) => ({ id: h.id, name: h.name, sort: h.sort, floors: h.floors.slice(), closedFloors: (h.closedFloors || []).slice() })),
     shops: [{ id: 1, hallId: 1, name: '荷园示例小炒', description: '示例店铺，可在本机继续添加', imageId: null, floor: 1 }],
@@ -213,59 +204,339 @@ function freshData() {
   };
 }
 
-function init() {
-  if (!wx.getStorageSync(DATA_KEY)) {
-    wx.setStorageSync(DATA_KEY, freshData());
+function applyImageIds(d, imageIds) {
+  const shops = asImageMap(imageIds && imageIds.shops);
+  const dishes = asImageMap(imageIds && imageIds.dishes);
+  d.shops.forEach((s) => {
+    if (shops[s.id]) s.imageId = shops[s.id];
+  });
+  d.dishes.forEach((x) => {
+    if (dishes[x.id]) x.imageId = dishes[x.id];
+  });
+}
+
+function applyRemovals(d, removedShopIds, removedDishIds) {
+  const shopDrop = {};
+  asIdList(removedShopIds).forEach((id) => { shopDrop[id] = true; });
+  const dishDrop = {};
+  asIdList(removedDishIds).forEach((id) => { dishDrop[id] = true; });
+  if (Object.keys(shopDrop).length) {
+    d.shops = d.shops.filter((s) => !shopDrop[s.id]);
+    d.dishes = d.dishes.filter((x) => !shopDrop[x.shopId]);
+    d.cart = d.cart.filter((l) => !shopDrop[l.shopId]);
+  }
+  if (Object.keys(dishDrop).length) {
+    d.dishes = d.dishes.filter((x) => !dishDrop[x.id]);
+    d.cart = d.cart.filter((l) => !dishDrop[l.dishId]);
   }
 }
 
-function normalizeLoaded(d) {
+function assembleFromUser(user) {
+  const state = user || emptyUserState();
+  let d;
+  if (seedHasMenu()) {
+    d = applySeedData({
+      shops: Array.isArray(state.customShops) ? state.customShops : [],
+      dishes: Array.isArray(state.customDishes) ? state.customDishes : [],
+      cart: Array.isArray(state.cart) ? state.cart : [],
+      orders: Array.isArray(state.orders) ? state.orders : []
+    });
+  } else {
+    d = fallbackMenu();
+    d.cart = Array.isArray(state.cart) ? state.cart : [];
+    d.orders = Array.isArray(state.orders) ? state.orders : [];
+  }
+  applyImageIds(d, state.imageIds);
+  applyRemovals(d, state.removedShopIds, state.removedDishIds);
+  ensureFloors(d);
+  refreshCartSnapshots(d);
+  return d;
+}
+
+function isCompactFormat(raw) {
+  return !!(raw && raw.format === STORAGE_FORMAT);
+}
+
+function isLegacyMenu(raw) {
+  return !!(raw && (Array.isArray(raw.shops) || Array.isArray(raw.dishes) || (Array.isArray(raw.halls) && raw.halls.length)));
+}
+
+/** 从旧版整包菜单或残缺存储提取用户增量。 */
+function migrateRaw(raw) {
+  if (!raw || typeof raw !== 'object') return { user: emptyUserState(), migrated: true };
+  if (isCompactFormat(raw)) {
+    const user = emptyUserState();
+    user.seedVersion = raw.seedVersion || seed.version;
+    user.cart = Array.isArray(raw.cart) ? raw.cart : [];
+    user.orders = Array.isArray(raw.orders) ? raw.orders : [];
+    user.customShops = Array.isArray(raw.customShops) ? raw.customShops : [];
+    user.customDishes = Array.isArray(raw.customDishes) ? raw.customDishes : [];
+    user.removedShopIds = asIdList(raw.removedShopIds);
+    user.removedDishIds = asIdList(raw.removedDishIds);
+    user.imageIds = {
+      shops: asImageMap(raw.imageIds && raw.imageIds.shops),
+      dishes: asImageMap(raw.imageIds && raw.imageIds.dishes)
+    };
+    const dirty = raw.seedVersion !== seed.version ||
+      !Array.isArray(raw.cart) || !Array.isArray(raw.orders) ||
+      !Array.isArray(raw.customShops) || !Array.isArray(raw.customDishes);
+    return { user, migrated: dirty };
+  }
+
+  const user = emptyUserState();
+  user.seedVersion = raw.seedVersion || 0;
+  user.cart = Array.isArray(raw.cart) ? raw.cart : [];
+  user.orders = Array.isArray(raw.orders) ? raw.orders : [];
+
+  const seedShopIds = seedIdSet(seed.shops);
+  const seedDishIds = seedIdSet(seed.dishes);
+  const presentShops = {};
+  const presentDishes = {};
+
+  (Array.isArray(raw.shops) ? raw.shops : []).forEach((s) => {
+    if (!s) return;
+    presentShops[s.id] = true;
+    if (s.imageId) user.imageIds.shops[s.id] = s.imageId;
+    if (s.custom || !seedShopIds[s.id]) {
+      user.customShops.push({
+        id: s.id, hallId: s.hallId, name: s.name,
+        description: s.description || '', imageId: s.imageId || null,
+        notice: s.notice || '',
+        toppings: cloneToppings(s.toppings),
+        floor: typeof s.floor === 'number' && s.floor > 0 ? s.floor : 1,
+        custom: true
+      });
+    }
+  });
+  (Array.isArray(raw.dishes) ? raw.dishes : []).forEach((x) => {
+    if (!x) return;
+    presentDishes[x.id] = true;
+    if (x.imageId) user.imageIds.dishes[x.id] = x.imageId;
+    if (x.custom || !seedDishIds[x.id]) {
+      user.customDishes.push({
+        id: x.id, shopId: x.shopId, name: x.name,
+        category: x.category || '推荐', description: x.description || '',
+        price: x.price,
+        sizes: sortSizes(x.sizes),
+        imageId: x.imageId || null,
+        custom: true
+      });
+    }
+  });
+
+  if (Array.isArray(raw.shops) && raw.shops.length) {
+    (seed.shops || []).forEach((s) => {
+      if (!presentShops[s.id]) user.removedShopIds.push(s.id);
+    });
+  }
+  if (Array.isArray(raw.dishes) && raw.dishes.length) {
+    (seed.dishes || []).forEach((x) => {
+      if (!presentDishes[x.id]) user.removedDishIds.push(x.id);
+    });
+  }
+  return { user, migrated: true };
+}
+
+function extractUserState(d) {
+  const user = emptyUserState();
+  user.seedVersion = d.seedVersion || seed.version;
+  user.cart = Array.isArray(d.cart) ? d.cart : [];
+  user.orders = Array.isArray(d.orders) ? d.orders : [];
+  const seedShopIds = seedIdSet(seed.shops);
+  const seedDishIds = seedIdSet(seed.dishes);
+  const presentShops = {};
+  const presentDishes = {};
+  (d.shops || []).forEach((s) => {
+    presentShops[s.id] = true;
+    if (s.imageId) user.imageIds.shops[s.id] = s.imageId;
+    if (s.custom || !seedShopIds[s.id]) {
+      user.customShops.push({
+        id: s.id, hallId: s.hallId, name: s.name,
+        description: s.description || '', imageId: s.imageId || null,
+        notice: s.notice || '',
+        toppings: cloneToppings(s.toppings),
+        floor: typeof s.floor === 'number' && s.floor > 0 ? s.floor : 1,
+        custom: true
+      });
+    }
+  });
+  (d.dishes || []).forEach((x) => {
+    presentDishes[x.id] = true;
+    if (x.imageId) user.imageIds.dishes[x.id] = x.imageId;
+    if (x.custom || !seedDishIds[x.id]) {
+      user.customDishes.push({
+        id: x.id, shopId: x.shopId, name: x.name,
+        category: x.category || '推荐', description: x.description || '',
+        price: x.price,
+        sizes: sortSizes(x.sizes),
+        imageId: x.imageId || null,
+        custom: true
+      });
+    }
+  });
+  (seed.shops || []).forEach((s) => {
+    if (!presentShops[s.id]) user.removedShopIds.push(s.id);
+  });
+  (seed.dishes || []).forEach((x) => {
+    if (!presentDishes[x.id]) user.removedDishIds.push(x.id);
+  });
+  return user;
+}
+
+function buildIndex(d) {
+  const hallById = {};
+  const shopById = {};
+  const dishById = {};
+  const dishesByShopId = {};
+  const dishCountByShop = {};
+  const shopsByHallId = {};
+  const searchRows = [];
+  (d.halls || []).forEach((h) => { hallById[h.id] = h; });
+  (d.shops || []).forEach((s) => {
+    shopById[s.id] = s;
+    if (!shopsByHallId[s.hallId]) shopsByHallId[s.hallId] = [];
+    shopsByHallId[s.hallId].push(s);
+  });
+  (d.dishes || []).forEach((x) => {
+    dishById[x.id] = x;
+    if (!dishesByShopId[x.shopId]) dishesByShopId[x.shopId] = [];
+    dishesByShopId[x.shopId].push(x);
+    dishCountByShop[x.shopId] = (dishCountByShop[x.shopId] || 0) + 1;
+    const shop = shopById[x.shopId];
+    searchRows.push({
+      dish: x,
+      nameLower: String(x.name || '').toLowerCase(),
+      shopId: x.shopId,
+      hallId: shop ? shop.hallId : 0
+    });
+  });
+  return {
+    hallById,
+    shopById,
+    dishById,
+    dishesByShopId,
+    dishCountByShop,
+    shopsByHallId,
+    searchRows
+  };
+}
+
+function rebuildIndex(d) {
+  index = buildIndex(d);
+  return index;
+}
+
+function bumpRevision() {
+  revision += 1;
+}
+
+/** 把清单行的菜名、店名、价格同步到当前菜单。规格失效时回退到菜品基础价。 */
+function refreshCartSnapshots(d) {
+  const dishById = {};
+  (d.dishes || []).forEach((x) => { dishById[x.id] = x; });
+  const shopById = {};
+  (d.shops || []).forEach((s) => { shopById[s.id] = s; });
   let changed = false;
-  if (!Array.isArray(d.shops) || !Array.isArray(d.dishes)) {
-    applySeedData(d);
-    changed = true;
-  }
-  if (!Array.isArray(d.cart)) {
-    d.cart = [];
-    changed = true;
-  }
-  if (!Array.isArray(d.orders)) {
-    d.orders = [];
-    changed = true;
-  }
+  d.cart = (d.cart || []).filter((l) => dishById[l.dishId]).map((l) => {
+    const dish = dishById[l.dishId];
+    const shop = shopById[dish.shopId];
+    let size = l.size || '';
+    if (size && !(Array.isArray(dish.sizes) && dish.sizes.some((s) => s.name === size))) size = '';
+    const next = {
+      dishId: l.dishId,
+      shopId: dish.shopId,
+      shopName: shop ? shop.name : (l.shopName || ''),
+      dishName: dish.name,
+      price: linePrice(dish, shop, size, l.note),
+      quantity: l.quantity,
+      note: l.note || '',
+      size
+    };
+    if (l.done) next.done = true;
+    if (l.eatLogId) next.eatLogId = l.eatLogId;
+    if (next.shopName !== l.shopName || next.dishName !== l.dishName || next.price !== l.price ||
+        next.shopId !== l.shopId || (next.size || '') !== (l.size || '')) {
+      changed = true;
+    }
+    return next;
+  });
   return changed;
+}
+
+function init() {
+  if (!wx.getStorageSync(DATA_KEY)) {
+    wx.setStorageSync(DATA_KEY, emptyUserState());
+  }
 }
 
 function load() {
   if (cache) return cache;
-  let d = wx.getStorageSync(DATA_KEY);
-  let dirty = false;
-  if (!d || !Array.isArray(d.halls) || !d.halls.length) {
-    d = freshData();
-    dirty = true;
+  const raw = wx.getStorageSync(DATA_KEY);
+  const migrated = migrateRaw(raw);
+  const d = assembleFromUser(migrated.user);
+  if (migrated.migrated || !isCompactFormat(raw) || (raw && raw.seedVersion !== seed.version)) {
+    save(d);
   } else {
-    if (d.seedVersion !== seed.version && seedHasMenu()) {
-      // 数据包版本升级：菜单换成最新数据包，同时保留本机新增店铺/菜品和仍有效的想吃清单
-      applySeedData(d);
-      dirty = true;
-    }
-    if (normalizeLoaded(d)) dirty = true;
+    cache = d;
+    rebuildIndex(d);
   }
-  if (ensureFloors(d)) dirty = true;
-  if (dirty) save(d);
-  else cache = d;
   return d;
 }
 
 function save(d) {
   cache = d;
+  rebuildIndex(d);
+  bumpRevision();
   try {
-    wx.setStorageSync(DATA_KEY, d);
+    wx.setStorageSync(DATA_KEY, extractUserState(d));
   } catch (e) { /* 存储失败时仍保留内存数据，避免页面直接崩溃 */ }
 }
 
 function resetCache() {
   cache = null;
+  index = null;
+  imagesCache = null;
+}
+
+function peek() {
+  return cache;
+}
+
+function getRevision() {
+  return revision;
+}
+
+function getEatLogRevision() {
+  return eatLogRevision;
+}
+
+function getIndex() {
+  load();
+  return index || rebuildIndex(cache);
+}
+
+function shopById(id) {
+  return getIndex().shopById[id] || null;
+}
+
+function dishById(id) {
+  return getIndex().dishById[id] || null;
+}
+
+function dishesOfShop(shopId) {
+  return getIndex().dishesByShopId[shopId] || [];
+}
+
+function dishCountOfShop(shopId) {
+  return getIndex().dishCountByShop[shopId] || 0;
+}
+
+function shopsOfHall(hallId) {
+  return getIndex().shopsByHallId[hallId] || [];
+}
+
+function hallById(id) {
+  return getIndex().hallById[id] || null;
 }
 
 function nextId(list) {
@@ -277,10 +548,13 @@ function nextId(list) {
 /* ---------------- 本地图片 ---------------- */
 
 function imagesMap() {
-  return wx.getStorageSync(IMAGES_KEY) || {};
+  if (imagesCache) return imagesCache;
+  imagesCache = wx.getStorageSync(IMAGES_KEY) || {};
+  return imagesCache;
 }
 
 function saveImagesMap(m) {
+  imagesCache = m;
   wx.setStorageSync(IMAGES_KEY, m);
 }
 
@@ -358,9 +632,9 @@ function changeCartQuantity(dishId, note, delta, sizeName) {
     save(d);
     return;
   }
-  const dish = d.dishes.find((x) => x.id === dishId);
+  const dish = dishById(dishId);
   const prev = idx >= 0 ? d.cart[idx] : null;
-  const shop = dish ? d.shops.find((s) => s.id === dish.shopId) : null;
+  const shop = dish ? shopById(dish.shopId) : null;
   /* 小料（奶茶式加料）：note 里「加XX」按店铺 toppings 定价累加 */
   const price = dish ? linePrice(dish, shop, size, note) : (prev ? prev.price : 0);
   const line = {
@@ -387,7 +661,7 @@ function changeCartQuantity(dishId, note, delta, sizeName) {
         break;
       }
     }
-    wx.setStorageSync(EATLOG_KEY, logs);
+    persistEatLogs(logs);
   }
   save(d);
 }
@@ -428,7 +702,7 @@ function toggleCartDone(dishId, note, sizeName) {
         }
       }
       delete line.eatLogId;
-      wx.setStorageSync(EATLOG_KEY, logs);
+      persistEatLogs(logs);
     }
     save(d);
   }
@@ -436,15 +710,19 @@ function toggleCartDone(dishId, note, sizeName) {
 
 /* ---------------- 饮食记录（统计） ---------------- */
 
+function persistEatLogs(logs) {
+  eatLogRevision += 1;
+  wx.setStorageSync(EATLOG_KEY, logs);
+}
+
 function loadEatLogs() {
   const v = wx.getStorageSync(EATLOG_KEY);
   return Array.isArray(v) ? v : [];
 }
 
 function addEatLog(line) {
-  const d = load();
-  const shop = d.shops.find((s) => s.id === line.shopId);
-  const hall = shop ? d.halls.find((h) => h.id === shop.hallId) : null;
+  const shop = shopById(line.shopId);
+  const hall = shop ? hallById(shop.hallId) : null;
   const now = new Date();
   const pad = (n) => (n < 10 ? '0' + n : '' + n);
   const logs = loadEatLogs();
@@ -462,7 +740,7 @@ function addEatLog(line) {
     priceCents: (line.price || 0) * (line.quantity || 1),
     rating: 0
   });
-  wx.setStorageSync(EATLOG_KEY, logs);
+  persistEatLogs(logs);
   return id;
 }
 
@@ -471,7 +749,7 @@ function rateEatLog(id, rating) {
   const x = logs.find((l) => l.id === id);
   if (x) {
     x.rating = x.rating === rating ? 0 : rating;
-    wx.setStorageSync(EATLOG_KEY, logs);
+    persistEatLogs(logs);
   }
 }
 
@@ -480,7 +758,7 @@ function deleteEatLog(id) {
   const i = logs.findIndex((l) => l.id === id);
   if (i >= 0) {
     logs.splice(i, 1);
-    wx.setStorageSync(EATLOG_KEY, logs);
+    persistEatLogs(logs);
   }
 }
 
@@ -690,8 +968,7 @@ function cloudImagesNeedingDownload() {
 
 function setImageId(entity, id, imageId) {
   const d = load();
-  const list = entity === 'shops' ? d.shops : d.dishes;
-  const item = list.find((x) => x.id === id);
+  const item = entity === 'shops' ? shopById(id) : dishById(id);
   if (item) {
     item.imageId = imageId;
     save(d);
@@ -701,17 +978,24 @@ function setImageId(entity, id, imageId) {
 /** 退出登录时清空业务数据，仅保留食堂与示例店铺（与 Android resetForLogout 一致）。 */
 function resetForLogout() {
   const d = load();
-  const fresh = freshData();
+  const fresh = seedHasMenu()
+    ? applySeedData({ cart: [], orders: [] })
+    : fallbackMenu();
   d.shops = fresh.shops;
   d.dishes = fresh.dishes;
+  d.halls = fresh.halls;
   d.cart = [];
   d.orders = [];
+  d.seedVersion = seed.version;
   save(d);
   saveImagesMap({});
 }
 
 module.exports = {
-  init, load, resetCache,
+  init, load, resetCache, peek,
+  revision: getRevision, eatLogRevision: getEatLogRevision,
+  getIndex, buildIndex,
+  shopById, dishById, dishesOfShop, dishCountOfShop, shopsOfHall, hallById,
   localImage, setLocalImage, persistTempImage,
   addShop, deleteShop, addDish,
   changeCartQuantity, cartTotal, toggleCartDone, clearDoneCartLines,
@@ -721,5 +1005,6 @@ module.exports = {
   exportSeed,
   exportCloudSnapshot, replaceCloudSnapshot,
   pendingCloudImages, cloudImagesNeedingDownload, setImageId,
-  resetForLogout
+  resetForLogout,
+  DATA_KEY, STORAGE_FORMAT
 };

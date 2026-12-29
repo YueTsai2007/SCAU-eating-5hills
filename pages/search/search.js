@@ -14,10 +14,12 @@ Page({
     searchHalls: [],
     selHallName: '',
     results: [],
-    total: 0
+    total: 0,
+    hasMore: false
   },
 
   SEARCH_PAGE: 40,
+  SEARCH_DELAY: 150,
 
   onLoad() {
     let wi = null;
@@ -41,15 +43,15 @@ Page({
 
   onSearch(e) {
     const kw = (e.detail.value || '').trim();
-    this.setData({ kw });
+    if (kw !== this.data.kw) this.setData({ kw });
     if (this._searchTimer) clearTimeout(this._searchTimer);
     if (!kw) {
       this._allResults = [];
       this._hallResults = [];
-      this.setData({ searchStep: 'halls', searchHalls: [], selHallName: '', results: [], total: 0 });
+      this.setData({ searchStep: 'halls', searchHalls: [], selHallName: '', results: [], total: 0, hasMore: false });
       return;
     }
-    this._searchTimer = setTimeout(() => this.doSearch(kw), 150);
+    this._searchTimer = setTimeout(() => this.doSearch(kw), this.SEARCH_DELAY);
   },
 
   doSearch(kw) {
@@ -61,7 +63,8 @@ Page({
       searchHalls: found.searchHalls,
       selHallName: '',
       results: [],
-      total: found.results.length
+      total: found.results.length,
+      hasMore: false
     });
   },
 
@@ -74,24 +77,43 @@ Page({
     const hall = this.data.searchHalls.find((h) => h.hallId === hallId);
     if (!hall) return;
     this._hallResults = (this._allResults || []).filter((x) => x.hallId === hallId);
+    const first = this._hallResults.slice(0, this.SEARCH_PAGE);
     this.setData({
       searchStep: 'dishes',
       selHallName: hall.hallName,
       total: this._hallResults.length,
-      results: this._hallResults.slice(0, this.SEARCH_PAGE)
+      results: first,
+      hasMore: first.length < this._hallResults.length
     });
   },
 
   backToSearchHalls() {
     this._hallResults = [];
-    this.setData({ searchStep: 'halls', selHallName: '', results: [], total: (this._allResults || []).length });
+    this.setData({
+      searchStep: 'halls',
+      selHallName: '',
+      results: [],
+      total: (this._allResults || []).length,
+      hasMore: false
+    });
   },
 
   loadMoreResults() {
     if (this.data.searchStep !== 'dishes') return;
     const all = this._hallResults || [];
-    if (this.data.results.length >= all.length) return;
-    this.setData({ results: all.slice(0, this.data.results.length + this.SEARCH_PAGE) });
+    const start = this.data.results.length;
+    if (start >= all.length) {
+      if (this.data.hasMore) this.setData({ hasMore: false });
+      return;
+    }
+    const batch = all.slice(start, start + this.SEARCH_PAGE);
+    const patch = { hasMore: start + batch.length < all.length };
+    batch.forEach((item, i) => { patch['results[' + (start + i) + ']'] = item; });
+    this.setData(patch);
+  },
+
+  onReachBottom() {
+    this.loadMoreResults();
   },
 
   clearSearch() {
@@ -101,7 +123,7 @@ Page({
     }
     this._allResults = [];
     this._hallResults = [];
-    this.setData({ kw: '', searchStep: 'halls', searchHalls: [], selHallName: '', results: [], total: 0 });
+    this.setData({ kw: '', searchStep: 'halls', searchHalls: [], selHallName: '', results: [], total: 0, hasMore: false });
   },
 
   openResult(e) {

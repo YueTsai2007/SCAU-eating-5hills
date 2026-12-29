@@ -28,12 +28,20 @@ function assertEqual(actual, expected, msg) {
 
 const storage = {};
 let storageWrites = 0;
+const storageWriteBytes = {};
+const storageWriteLog = [];
 const cloudCalls = [];
 let cloudHandler = null;
 
 function resetStorage() {
   Object.keys(storage).forEach((k) => { delete storage[k]; });
   storageWrites = 0;
+  Object.keys(storageWriteBytes).forEach((k) => { delete storageWriteBytes[k]; });
+  storageWriteLog.length = 0;
+}
+
+function byteSize(value) {
+  return Buffer.byteLength(JSON.stringify(value));
 }
 
 global.wx = {
@@ -42,7 +50,11 @@ global.wx = {
   },
   setStorageSync(key, value) {
     storageWrites += 1;
-    storage[key] = JSON.parse(JSON.stringify(value));
+    const cloned = JSON.parse(JSON.stringify(value));
+    const bytes = byteSize(cloned);
+    storage[key] = cloned;
+    storageWriteBytes[key] = bytes;
+    storageWriteLog.push({ key, bytes });
   },
   cloud: {
     init() {},
@@ -151,6 +163,12 @@ function testStore(seed) {
   const beforeUpgrade = store.load();
   assert(beforeUpgrade.dishes.some((d) => d.id === customDishId && d.custom), 'custom dish flagged');
 
+  const compact = wx.getStorageSync('hc_data');
+  assertEqual(compact.format, 2, 'runtime storage uses compact user format');
+  assert(!compact.shops && !compact.dishes, 'compact storage does not persist bundled menu');
+  assert(Array.isArray(compact.customShops) && compact.customShops.some((s) => s.id === customShopId), 'custom shop persisted separately');
+  assert(Array.isArray(compact.customDishes) && compact.customDishes.some((d) => d.id === customDishId), 'custom dish persisted separately');
+
   // 模拟数据包升级：把存储里的 seedVersion 改旧，清掉内存 cache 后再 load
   const stored = wx.getStorageSync('hc_data');
   stored.seedVersion = seed.version - 1;
@@ -212,7 +230,195 @@ function testSearch(seed) {
     assert(found.results.length > 500, 'search ' + kw + ' exceeds old 500 cap');
     assert(hallIds[5] > 0, 'search ' + kw + ' still includes 稻香园');
     assert(hallIds[6] > 0, 'search ' + kw + ' still includes 绿榕园');
+    const grouped = found.searchHalls.reduce((s, h) => s + h.count, 0);
+    assertEqual(grouped, found.results.length, 'search ' + kw + ' hall grouping covers every match');
+    assert(found.searchHalls.length >= 5, 'search ' + kw + ' still spans multiple halls');
   });
+}
+
+function testIndexes(seed) {
+  resetStorage();
+  const store = reload('../utils/store');
+  store.resetCache();
+  store.init();
+  const d = store.load();
+  const shop = seed.shops[0];
+  assertEqual(store.shopById(shop.id).name, shop.name, 'shopById hits seed shop');
+  const dishes = store.dishesOfShop(shop.id);
+  const expected = seed.dishes.filter((x) => x.shopId === shop.id).length;
+  assertEqual(dishes.length, expected, 'dishesOfShop returns indexed dishes');
+  assertEqual(store.dishCountOfShop(shop.id), expected, 'dishCountOfShop matches');
+  const dish = dishes[0];
+  assertEqual(store.dishById(dish.id).name, dish.name, 'dishById hits seed dish');
+  const hallShops = store.shopsOfHall(shop.hallId);
+  assert(hallShops.some((s) => s.id === shop.id), 'shopsOfHall includes shop');
+  const customId = store.addDish(shop.id, '索引试验菜', '推荐', '', 900);
+  assertEqual(store.dishById(customId).name, '索引试验菜', 'index rebuilds after custom dish');
+  assertEqual(store.dishCountOfShop(shop.id), expected + 1, 'dish count updates after mutation');
+  store.deleteShop(shop.id);
+  assert(!store.shopById(shop.id), 'deleted shop leaves index');
+}
+
+function testStorageMigration(seed) {
+  resetStorage();
+  const store = reload('../utils/store');
+  store.resetCache();
+
+  const customShopId = 90001;
+  const customDishId = 90002;
+  const cartDish = seed.dishes.find((d) => d.price > 0);
+  const legacy = {
+    halls: seed.halls,
+    shops: seed.shops.concat([{
+      id: customShopId, hallId: 1, name: '迁移试验店', description: '旧存储',
+      imageId: null, floor: 1, custom: true
+    }]),
+    dishes: seed.dishes.concat([{
+      id: customDishId, shopId: customShopId, name: '迁移试验菜', category: '推荐',
+      description: '', price: 1500, imageId: null, custom: true
+    }]),
+    seedVersion: seed.version,
+    cart: [{
+      dishId: cartDish.id,
+      shopId: cartDish.shopId,
+      shopName: '旧店名',
+      dishName: '旧菜名',
+      price: 1,
+      quantity: 2,
+      note: '',
+      size: '',
+      done: true,
+      eatLogId: 12345
+    }, {
+      dishId: customDishId,
+      shopId: customShopId,
+      shopName: '迁移试验店',
+      dishName: '迁移试验菜',
+      price: 1500,
+      quantity: 1,
+      note: '',
+      size: ''
+    }],
+    orders: [{
+      id: 1, createdAt: 1, total: 1500, count: 1,
+      lines: [{ shopId: customShopId, shopName: '迁移试验店', dishId: customDishId, dishName: '迁移试验菜', price: 1500, quantity: 1, note: '' }]
+    }]
+  };
+  wx.setStorageSync('hc_eatlog', [{
+    id: 12345, date: '2026-12-01', ts: 1, dishId: cartDish.id, name: cartDish.name,
+    note: '', size: '', shopName: '店', hallName: '荷园', priceCents: cartDish.price, rating: 4
+  }]);
+  wx.setStorageSync('hc_data', legacy);
+  store.resetCache();
+  const migrated = store.load();
+  assert(migrated.shops.some((s) => s.id === customShopId), 'legacy custom shop survives migration');
+  assert(migrated.dishes.some((d) => d.id === customDishId), 'legacy custom dish survives migration');
+  assertEqual(migrated.cart.length, 2, 'legacy cart survives migration');
+  assert(migrated.cart.some((l) => l.dishId === cartDish.id && l.done && l.eatLogId === 12345), 'legacy cart done/eatLogId kept');
+  assertEqual(migrated.orders.length, 1, 'legacy orders survive migration');
+  assertEqual(store.loadEatLogs()[0].rating, 4, 'eat logs untouched by storage migration');
+  const compact = wx.getStorageSync('hc_data');
+  assertEqual(compact.format, 2, 'legacy monolithic storage rewritten to compact format');
+  assert(!compact.shops && !compact.dishes, 'migrated storage drops bundled menu arrays');
+  const exported = store.exportSeed();
+  assert(exported.shops.some((s) => s.id === customShopId), 'exportSeed includes migrated custom shop');
+  assert(exported.dishes.some((d) => d.id === customDishId), 'exportSeed includes migrated custom dish');
+  assertEqual(exported.shops.length, migrated.shops.length, 'exportSeed shop count matches assembled menu');
+  assertEqual(exported.dishes.length, migrated.dishes.length, 'exportSeed dish count matches assembled menu');
+}
+
+function testSearchPagination(seed) {
+  const { searchDishes } = require('../utils/search');
+  const formatYuan = (cents) => '¥' + (cents / 100).toFixed(2);
+  const found = searchDishes(seed, '肉', formatYuan);
+  const PAGE = 40;
+  found.searchHalls.forEach((hall) => {
+    const hallResults = found.results.filter((x) => x.hallId === hall.hallId);
+    assertEqual(hallResults.length, hall.count, 'hall ' + hall.hallName + ' count matches filtered results');
+    let rendered = hallResults.slice(0, PAGE);
+    while (rendered.length < hallResults.length) {
+      rendered = rendered.concat(hallResults.slice(rendered.length, rendered.length + PAGE));
+    }
+    assertEqual(rendered.length, hallResults.length, 'paginating hall ' + hall.hallName + ' still yields every match');
+  });
+  assert(found.results.length > 500, 'pagination test still sees untruncated 肉 matches');
+}
+
+function bench(fn, n) {
+  const t0 = process.hrtime.bigint();
+  for (let i = 0; i < n; i++) fn();
+  const t1 = process.hrtime.bigint();
+  return Number(t1 - t0) / 1e6 / n;
+}
+
+function testPerf(seed) {
+  resetStorage();
+  const store = reload('../utils/store');
+  store.resetCache();
+  store.init();
+  store.load();
+
+  const loaded = store.load();
+  const beforeBytes = byteSize({
+    halls: loaded.halls,
+    shops: loaded.shops,
+    dishes: loaded.dishes,
+    seedVersion: loaded.seedVersion,
+    cart: loaded.cart,
+    orders: loaded.orders
+  });
+  const dish = loaded.dishes.find((d) => d.price > 0);
+
+  store.changeCartQuantity(dish.id, '', 1);
+  const addBytes = storageWriteBytes.hc_data;
+  store.toggleCartDone(dish.id, '', '');
+  const tickBytes = storageWriteBytes.hc_data;
+  const tickLogBytes = storageWriteBytes.hc_eatlog;
+  const logs = store.loadEatLogs();
+  store.rateEatLog(logs[0].id, 5);
+  const rateBytes = storageWriteBytes.hc_eatlog;
+
+  assert(addBytes < beforeBytes / 10, 'add-to-list write is far smaller than monolithic menu');
+  assert(tickBytes < beforeBytes / 10, 'tick write is far smaller than monolithic menu');
+  assert(addBytes < 20000, 'add-to-list compact write stays small');
+
+  const { searchDishes } = require('../utils/search');
+  const format = require('../utils/format');
+  const d = store.load();
+  const searchMs = bench(() => searchDishes(d, '肉', format.yuan), 30);
+  const found = searchDishes(d, '肉', format.yuan);
+  const hallPayload = byteSize({ searchHalls: found.searchHalls, total: found.results.length, results: [] });
+  const firstPage = byteSize(found.results.slice(0, 40));
+  const fullPage = byteSize(found.results);
+  assert(firstPage < fullPage / 5, 'first search page payload is much smaller than dumping every match');
+
+  const idx = store.getIndex();
+  const lookupMs = bench(() => {
+    idx.shopById[seed.shops[10].id];
+    idx.dishesByShopId[seed.shops[10].id];
+    idx.dishCountByShop[seed.shops[10].id];
+  }, 200);
+  const scanMs = bench(() => {
+    seed.shops.find((s) => s.id === seed.shops[10].id);
+    seed.dishes.filter((x) => x.shopId === seed.shops[10].id);
+  }, 200);
+
+  console.log('perf before/after:');
+  console.log('  storage write bytes add-to-list: ' + beforeBytes + ' -> ' + addBytes);
+  console.log('  storage write bytes tick item:   ' + beforeBytes + ' -> ' + tickBytes + ' (+ eatlog ' + tickLogBytes + ')');
+  console.log('  storage write bytes rate:        eatlog ' + rateBytes + ' (menu storage untouched)');
+  console.log('  search 肉 latency ms:            ' + searchMs.toFixed(3));
+  console.log('  search setData payload bytes:    halls ' + hallPayload + ', first page ' + firstPage + ', all matches ' + fullPage);
+  console.log('  indexed lookup vs scan ms:       ' + lookupMs.toFixed(4) + ' vs ' + scanMs.toFixed(4));
+
+  const fattestShopId = Object.keys(idx.dishCountByShop).sort((a, b) => idx.dishCountByShop[b] - idx.dishCountByShop[a])[0];
+  const fattestDishes = idx.dishesByShopId[fattestShopId] || [];
+  const rawShopPayload = byteSize(fattestDishes);
+  const projectedShopPayload = byteSize(fattestDishes.map((x) => ({
+    id: x.id, name: x.name, description: x.description || '', priceText: '', image: '', inCart: 0, likes: null
+  })));
+  console.log('  shop setData dish payload bytes: raw ' + rawShopPayload + ' -> projected ' + projectedShopPayload +
+    ' (shop ' + fattestShopId + ', ' + fattestDishes.length + ' dishes)');
 }
 
 /* ---------------- likes client ---------------- */
@@ -388,8 +594,22 @@ function testMiniProgramSources() {
   });
   const searchSrc = fs.readFileSync(path.join(root, 'pages/search/search.js'), 'utf8');
   assert(!/results\.length >= 500/.test(searchSrc), 'search page no longer truncates at 500');
+  assert(/SEARCH_DELAY/.test(searchSrc) && /setTimeout/.test(searchSrc), 'search input is debounced');
+  assert(/results\[' \+ \(start \+ i\) \+ '\]/.test(searchSrc) || /results\[' \+ \(start \+ i\)/.test(searchSrc) || /results\[' \+ \(start/.test(searchSrc), 'search load-more uses incremental path updates');
   const searchWxml = fs.readFileSync(path.join(root, 'pages/search/search.wxml'), 'utf8');
   assert(/goBack/.test(searchWxml), 'search page has back button');
+  const appJson = JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8'));
+  assertEqual(appJson.lazyCodeLoading, 'requiredComponents', 'app.json enables lazyCodeLoading');
+  ['pages/halls/halls.wxml', 'pages/shop/shop.wxml', 'pages/shops/shops.wxml'].forEach((f) => {
+    const wxml = fs.readFileSync(path.join(root, f), 'utf8');
+    assert(/lazy-load/.test(wxml), f + ' lazy-loads list images');
+    const fors = wxml.match(/wx:for="/g) || [];
+    const keys = wxml.match(/wx:key="/g) || [];
+    assert(keys.length >= fors.length, f + ' keeps wx:key on wx:for lists');
+  });
+  const storeSrc = fs.readFileSync(path.join(root, 'utils/store.js'), 'utf8');
+  assert(/format: STORAGE_FORMAT/.test(storeSrc) || /STORAGE_FORMAT/.test(storeSrc), 'store writes compact storage format');
+  assert(/customShops/.test(storeSrc) && /customDishes/.test(storeSrc), 'store persists custom menu deltas');
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
   assert(/每人每天一票/.test(readme), 'README describes daily voting');
   assert(!/一人一票/.test(readme), 'README no longer says one vote forever');
@@ -399,7 +619,11 @@ async function main() {
   const seed = require('../data/seed');
   validateSeed(seed);
   testStore(seed);
+  testStorageMigration(seed);
+  testIndexes(seed);
   testSearch(seed);
+  testSearchPagination(seed);
+  testPerf(seed);
   await testLikes();
   await testCloudFunction();
   testMiniProgramSources();

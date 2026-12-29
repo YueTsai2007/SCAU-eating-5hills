@@ -16,7 +16,7 @@ Component({
       const path = e.currentTarget.dataset.path;
       const index = Number(e.currentTarget.dataset.index);
       wx.switchTab({ url: path });
-      this.setData({ selected: index });
+      if (this.data.selected !== index) this.setData({ selected: index });
     }
   }
 });

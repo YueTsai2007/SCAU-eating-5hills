@@ -6,6 +6,48 @@ const likes = require('../../utils/likes');
 const voteIcons = require('../../utils/vote-icons');
 const foodImage = require('../../utils/food-image');
 
+const TAIL_RE = /(加料|小料|配菜|加购|佐料|蘸料|饮料|饮品)/;
+
+function dishView(x, inCart, likesData) {
+  const sizes = Array.isArray(x.sizes) && x.sizes.length
+    ? x.sizes.slice().sort((a, b) => (a.price || 0) - (b.price || 0))
+    : null;
+  return {
+    id: x.id,
+    name: x.name,
+    description: x.description || '',
+    price: x.price,
+    priceText: sizes && sizes.length > 1
+      ? sizes.map((s) => format.yuan(s.price)).join(' / ')
+      : (x.price ? format.yuan(x.price) : '时价'),
+    sizes,
+    imageId: x.imageId,
+    image: store.localImage('dishes', x.id) || foodImage.get(x.category),
+    inCart,
+    likes: likesData['d:' + x.id] || null
+  };
+}
+
+function dishRender(x) {
+  return {
+    id: x.id,
+    name: x.name,
+    description: x.description || '',
+    priceText: x.priceText,
+    image: x.image,
+    inCart: x.inCart,
+    likes: x.likes || null,
+    flash: !!x.flash
+  };
+}
+
+function renderGroups(groups) {
+  return (groups || []).map((g) => ({
+    category: g.category,
+    dishes: g.dishes.map(dishRender)
+  }));
+}
+
 Page({
   data: {
     voteIcons: voteIcons,
@@ -56,7 +98,7 @@ Page({
   onShow() {
     this.refresh();
     this.unsubscribe();
-    this._unsub = getApp().subscribe(() => this.refresh());
+    this._unsub = getApp().subscribe(() => this.refresh(true));
   },
 
   onHide() { this.unsubscribe(); this.stopScroll(); likes.flushNow(); },
@@ -78,15 +120,20 @@ Page({
     }
   },
 
-  refresh() {
+  refresh(force) {
     /* 定位跳转：本次渲染完成后用系统平滑滚动定位 + CSS 高亮渐隐 */
     const jumpId = this._jumpDishId;
     if (jumpId) this._jumpDishId = 0;
+    const rev = store.revision();
+    if (!force && !jumpId && this._ready && this._storeRev === rev &&
+        this._shownCategory === this.data.category && this._shownShop === this.data.shopId) {
+      return;
+    }
     const d = store.load();
-    const shop = d.shops.find((s) => s.id === this.data.shopId);
-    const sorted = d.dishes
-      .filter((x) => x.shopId === this.data.shopId)
-      .sort((a, b) => a.id - b.id);
+    const shop = store.shopById(this.data.shopId);
+    const sorted = store.dishesOfShop(this.data.shopId).slice().sort((a, b) => a.id - b.id);
+    const cartCount = {};
+    d.cart.forEach((l) => { cartCount[l.dishId] = (cartCount[l.dishId] || 0) + l.quantity; });
     const groups = [];
     sorted.forEach((x) => {
       const cat = x.category || '推荐';
@@ -95,30 +142,10 @@ Page({
         g = { category: cat, dishes: [] };
         groups.push(g);
       }
-      const inCart = d.cart
-        .filter((l) => l.dishId === x.id)
-        .reduce((s, l) => s + l.quantity, 0);
-      const sizes = Array.isArray(x.sizes) && x.sizes.length
-        ? x.sizes.slice().sort((a, b) => (a.price || 0) - (b.price || 0))
-        : null;
-      g.dishes.push({
-        id: x.id,
-        name: x.name,
-        description: x.description || '',
-        price: x.price,
-        priceText: sizes && sizes.length > 1
-          ? sizes.map((s) => format.yuan(s.price)).join(' / ')
-          : (x.price ? format.yuan(x.price) : '时价'),
-        sizes,
-        imageId: x.imageId,
-        image: store.localImage('dishes', x.id) || foodImage.get(x.category),
-        inCart,
-        likes: this._likesData['d:' + x.id] || null
-      });
+      g.dishes.push(dishView(x, cartCount[x.id] || 0, this._likesData));
     });
 
     /* 分类排序：加料/小料/配菜/饮料类沉底，其余保持价目表出现顺序（显式稳定排序） */
-    const TAIL_RE = /(加料|小料|配菜|加购|佐料|蘸料|饮料|饮品)/;
     groups.forEach((g, i) => { g._order = i; });
     groups.sort((a, b) =>
       ((TAIL_RE.test(a.category) ? 1 : 0) - (TAIL_RE.test(b.category) ? 1 : 0)) ||
@@ -128,17 +155,22 @@ Page({
     const categories = ['全部'].concat(groups.map((g) => g.category));
     let category = this.data.category;
     if (!categories.includes(category)) category = '全部';
+    this._allGroups = groups;
     const visible = category === '全部'
       ? groups
       : groups.filter((g) => g.category === category);
 
+    this._storeRev = store.revision();
+    this._shownCategory = category;
+    this._shownShop = this.data.shopId;
+    this._ready = true;
     this.setData({
       shopDescription: shop ? shop.description : '',
       shopImage: shop ? store.localImage('shops', shop.id) : '',
       notice: shop ? (shop.notice || '') : '',
       categories,
       category,
-      groups: visible,
+      groups: renderGroups(visible),
       shopLikes: this._likesData['s:' + this.data.shopId] || null
     }, () => {
       if (!this._likesLoaded) {
@@ -174,7 +206,7 @@ Page({
 
   loadLikes() {
     const targets = ['s:' + this.data.shopId];
-    this.data.groups.forEach((g) => {
+    (this._allGroups || this.data.groups).forEach((g) => {
       g.dishes.forEach((x) => targets.push('d:' + x.id));
     });
     Promise.all(targets.map((t) => likes.get(t).then((v) => [t, v]))).then((pairs) => {
@@ -184,14 +216,29 @@ Page({
   },
 
   applyLikes() {
-    const patch = { shopLikes: this._likesData['s:' + this.data.shopId] || null };
+    const shopLikes = this._likesData['s:' + this.data.shopId] || null;
+    const patch = {};
+    const curShop = this.data.shopLikes;
+    if (!curShop || !shopLikes || curShop.up !== shopLikes.up || curShop.down !== shopLikes.down || curShop.my !== shopLikes.my) {
+      patch.shopLikes = shopLikes;
+    }
     this.data.groups.forEach((g, gi) => {
       g.dishes.forEach((x, di) => {
         const l = this._likesData['d:' + x.id];
-        if (l) patch['groups[' + gi + '].dishes[' + di + '].likes'] = l;
+        if (!l) return;
+        const prev = x.likes;
+        if (!prev || prev.up !== l.up || prev.down !== l.down || prev.my !== l.my) {
+          patch['groups[' + gi + '].dishes[' + di + '].likes'] = l;
+        }
       });
     });
-    this.setData(patch);
+    (this._allGroups || []).forEach((g) => {
+      g.dishes.forEach((x) => {
+        const l = this._likesData['d:' + x.id];
+        if (l) x.likes = l;
+      });
+    });
+    if (Object.keys(patch).length) this.setData(patch);
   },
 
   castVote(target, value, apply) {
@@ -215,6 +262,9 @@ Page({
         g.dishes.forEach((x, di) => {
           if (x.id === id) this.setData({ ['groups[' + gi + '].dishes[' + di + '].likes']: next });
         });
+      });
+      (this._allGroups || []).forEach((g) => {
+        g.dishes.forEach((x) => { if (x.id === id) x.likes = next; });
       });
     });
   },
@@ -289,7 +339,7 @@ Page({
     const category = e.currentTarget.dataset.category;
     if (category === this.data.category) return;
     this.setData({ category });
-    this.refresh();
+    this.refresh(true);
   },
 
   /* ----- 加购弹窗 ----- */
@@ -298,8 +348,7 @@ Page({
     const id = Number(e.currentTarget.dataset.id);
     const dish = this.findDish(id);
     if (!dish) return;
-    const d = store.load();
-    const shop = d.shops.find((s) => s.id === this.data.shopId);
+    const shop = store.shopById(this.data.shopId);
     const rawToppings = shop && Array.isArray(shop.toppings) ? shop.toppings : [];
     const sizes = dish.sizes
       ? dish.sizes.slice().sort((a, b) => (a.price || 0) - (b.price || 0))
@@ -332,7 +381,7 @@ Page({
 
   findDish(id) {
     let found = null;
-    this.data.groups.forEach((g) => {
+    (this._allGroups || this.data.groups).forEach((g) => {
       g.dishes.forEach((x) => { if (x.id === id) found = x; });
     });
     return found;
@@ -377,7 +426,7 @@ Page({
     sync.markLocalChange();
     store.changeCartQuantity(m.id, note, m.quantity, m.size || '');
     this.setData({ modal: null });
-    this.refresh();
+    this.refresh(true);
     sync.scheduleSync();
     if (!m.price) this.warnMarketPrice(0);
     else wx.showToast({ title: '已存入想吃清单', icon: 'success' });
@@ -393,7 +442,7 @@ Page({
     }
     sync.markLocalChange();
     store.changeCartQuantity(id, '', 1);
-    this.refresh();
+    this.refresh(true);
     sync.scheduleSync();
     if (dish && !dish.price) this.warnMarketPrice(0);
     else wx.showToast({ title: '已存入想吃清单', icon: 'success' });
@@ -444,7 +493,7 @@ Page({
     const id = store.addDish(this.data.shopId, name, f.category.trim(), f.description.trim(), priceCents);
     if (f.imagePath) store.setLocalImage('dishes', id, f.imagePath);
     this.setData({ showForm: false, form: { name: '', category: '', description: '', priceYuan: '', imagePath: '' } });
-    this.refresh();
+    this.refresh(true);
     sync.scheduleSync();
     wx.showToast({ title: '已添加', icon: 'success' });
   }
