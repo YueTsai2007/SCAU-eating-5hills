@@ -118,11 +118,8 @@ Page({
   },
 
   openMark(e) {
-    const { shopId, dishId, title } = e.currentTarget.dataset;
-    wx.navigateTo({
-      url: '/pages/shop/shop?shopId=' + shopId + '&name=' + encodeURIComponent(title || '店铺') +
-        '&dish=' + (dishId || 0)
-    });
+    const { shopId, dishId } = e.currentTarget.dataset;
+    wx.navigateTo({ url: '/pages/shop/shop?shopId=' + shopId + '&dish=' + (dishId || 0) });
   },
 
   refresh() {

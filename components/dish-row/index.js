@@ -20,6 +20,7 @@ Component({
     description: '',
     image: '',
     inCart: 0,
+    custom: false,
     likes: null,
     mark: '',
     note: '',
@@ -45,6 +46,7 @@ Component({
         description: dish.description || '',
         image: dish.image || '',
         inCart: dish.inCart || 0,
+        custom: !!dish.custom,
         likes: dish.likes || null,
         mark: dish.mark || '',
         note: dish.note || '',
@@ -86,6 +88,10 @@ Component({
 
     onNote() {
       this.triggerEvent('note', { id: this.data.id });
+    },
+
+    onDelete() {
+      this.triggerEvent('delete', { id: this.data.id });
     },
 
     noop() {}

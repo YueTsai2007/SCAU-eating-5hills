@@ -71,6 +71,7 @@
   </view>
 
   <scroll-view class="dish-list" scroll-y enhanced show-scrollbar="{{false}}" scroll-top="{{scrollTop}}" scroll-into-view="{{scrollInto}}" bindscroll="onDishScroll" bindtouchend="onDishTouchEnd" bindscrolltoupper="onDishListTop" upper-threshold="120">
+    <view id="listTop"></view>
     <view
       class="dish-group"
       wx:for="{{groups}}"
@@ -95,6 +96,7 @@
         bind:vote="tapDishVote"
         bind:mark="toggleDishMark"
         bind:note="editDishNote"
+        bind:delete="askDeleteDish"
       />
       </view>
     </view>

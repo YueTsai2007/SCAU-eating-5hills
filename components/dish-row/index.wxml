@@ -36,6 +36,7 @@
       <text class="mark-mini hit {{mark === 'ban' ? 'ban' : ''}}" data-mark="ban" catchtap="onMark">踩雷</text>
       <text class="mark-mini hit" catchtap="onNote">备注</text>
       <button class="mark-mini share-mini hit" open-type="share" data-dish-id="{{id}}" catchtap="noop">分享</button>
+      <text wx:if="{{custom}}" class="mark-mini hit del" catchtap="onDelete">删除</text>
     </view>
   </view>
   <button class="add-btn {{added ? 'just-added' : ''}}" size="mini"

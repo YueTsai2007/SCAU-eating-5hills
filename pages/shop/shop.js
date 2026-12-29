@@ -27,6 +27,7 @@ function dishView(x, inCart, likesData) {
     imageId: x.imageId,
     image: store.localImage('dishes', x.id) || foodImage.get(x.category),
     inCart,
+    custom: !!x.custom,
     likes: likesData['d:' + x.id] || null,
     mark: '',
     note: ''
@@ -41,6 +42,7 @@ function dishRender(x) {
     priceText: x.priceText,
     image: x.image,
     inCart: x.inCart,
+    custom: x.custom,
     likes: x.likes || null,
     flash: !!x.flash,
     mark: x.mark || '',
@@ -123,7 +125,7 @@ Page({
       title: share.mealShareTitle({
         hallName: hall ? hall.name : '',
         floor: shop.floor || this.data.floorId,
-        shopName: this.data.shopName || shop.name,
+        shopName: shop.name || this.data.shopName,
         dishName: dish ? dish.name : '菜单',
         priceCents: dish ? dish.price : 0
       }),
@@ -133,12 +135,9 @@ Page({
 
   onLoad(query) {
     const shopId = Number(query.shopId || query.id) || 0;
-    let shopName = query.name || '店铺';
-    try { shopName = decodeURIComponent(shopName); } catch (e) { /* 非法百分号序列时沿用原字符串 */ }
     const floor = Number(query.floor) || 0;
     const shop = store.shopById(shopId);
-    if (!shop) shopName = '店铺不存在';
-    else if ((!query.name || shopName === '店铺') && shop) shopName = shop.name;
+    const shopName = shop ? shop.name : '店铺不存在';
     const hall = shop ? store.hallById(shop.hallId) : null;
     const floorFinal = floor || (shop && shop.floor) || 0;
     this.setData({
@@ -170,10 +169,11 @@ Page({
     this.stopScroll();
     if (this._spy) { this._spy.disconnect(); this._spy = null; }
     likes.flushNow();
-    motion.clearTimer(this, '_formExitTimer');
-    motion.clearTimer(this, '_modalExitTimer');
+    motion.finishExit(this, '_formExitTimer');
+    motion.finishExit(this, '_modalExitTimer');
+    motion.finishExit(this, '_feedbackExitTimer');
     motion.clearTimer(this, '_addedTimer');
-    motion.clearTimer(this, '_feedbackExitTimer');
+    if (this.data.addedDishId) this.setData({ addedDishId: 0 });
   },
   onUnload() {
     this.unsubscribe();
@@ -455,13 +455,26 @@ Page({
     if (this.data.category === '全部' && category !== '全部') {
       const idx = (this.data.groups || []).findIndex((g) => g.category === category);
       if (idx >= 0) {
-        this.setData({ spyCategory: category, scrollInto: 'cat' + idx });
+        this.scrollToAnchor('cat' + idx, category);
         return;
       }
     }
-    if (category === this.data.category) return;
+    if (category === this.data.category) {
+      this.scrollToAnchor('listTop', this.data.spyCategory);
+      return;
+    }
     this.setData({ category, spyCategory: category, scrollInto: '' });
     this.refresh(true);
+  },
+
+  /* scroll-into-view 的值不变就不会再滚：先清空，下一次渲染再设回去 */
+  scrollToAnchor(anchor, spyCategory) {
+    this.stopScroll();
+    if (this.data.scrollInto === anchor) {
+      this.setData({ scrollInto: '' }, () => this.setData({ spyCategory, scrollInto: anchor }));
+    } else {
+      this.setData({ spyCategory, scrollInto: anchor });
+    }
   },
 
   toggleNotice() {
@@ -581,12 +594,11 @@ Page({
       const picked = (m.toppings || []).filter((t) => t.on).map((t) => t.name);
       const note = picked.length ? picked.map((n) => '加' + n).join('+') : '';
       sync.markLocalChange();
-      store.changeCartQuantity(m.id, note, m.quantity, m.size || '');
+      store.addToCart(m.id, note, m.quantity, m.size || '');
       motion.hapticLight();
       this.markAdded(m.id);
       this.closeModal();
-      const dish = this.findDish(m.id);
-      this.patchDishRow(m.id, { inCart: ((dish && dish.inCart) || 0) + m.quantity });
+      this.patchDishRow(m.id, { inCart: store.cartCountOfDish(m.id) });
       try { getApp().bumpCartBadge(); } catch (err) { /* 非页面栈时忽略 */ }
       sync.scheduleSync();
       if (!m.price) this.warnMarketPrice(0);
@@ -607,10 +619,10 @@ Page({
     }
     this._adding = true;
     sync.markLocalChange();
-    store.changeCartQuantity(id, '', 1);
+    store.addToCart(id, '', 1);
     motion.hapticLight();
     this.markAdded(id);
-    this.patchDishRow(id, { inCart: ((dish && dish.inCart) || 0) + 1 });
+    this.patchDishRow(id, { inCart: store.cartCountOfDish(id) });
     try { getApp().bumpCartBadge(); } catch (err) { /* 非页面栈时忽略 */ }
     sync.scheduleSync();
     if (dish && !dish.price) this.warnMarketPrice(0);
@@ -672,7 +684,7 @@ Page({
     sync.markLocalChange();
     const id = store.addDish(this.data.shopId, name, f.category.trim(), f.description.trim(), priceCents);
     if (f.imagePath) store.setLocalImage('dishes', id, f.imagePath);
-    this.setData({ showForm: false, formLeaving: false, form: { name: '', category: '', description: '', priceYuan: '', imagePath: '' } });
+    this.setData({ showForm: false, formLeaving: false, keyboardHeight: 0, form: { name: '', category: '', description: '', priceYuan: '', imagePath: '' } });
     this.refresh(true);
     sync.scheduleSync();
     wx.showToast({ title: '已添加', icon: 'success' });
@@ -691,6 +703,25 @@ Page({
     store.savePrefs(prefsUtil.toggleMark(store.getPrefs(), 'dishes', id, mark));
     motion.hapticLight();
     this.patchDishRow(id, { mark: prefsUtil.markOf(store.getPrefs(), 'dishes', id) });
+  },
+
+  askDeleteDish(e) {
+    const id = Number(e.detail && e.detail.id);
+    const dish = store.dishById(id);
+    if (!dish || !dish.custom) return;
+    wx.showModal({
+      title: '删除菜品',
+      content: '删掉你添加的「' + dish.name + '」？清单里的这道菜也会一起移除，吃过的记录会保留。',
+      confirmText: '删除',
+      confirmColor: '#B64035',
+      success: (res) => {
+        if (!res.confirm) return;
+        sync.markLocalChange();
+        store.deleteDish(id);
+        this.refresh(true);
+        sync.scheduleSync();
+      }
+    });
   },
 
   editShopNote() {
@@ -776,7 +807,7 @@ Page({
       type: f.type,
       hallId: shop.hallId,
       shopId: this.data.shopId,
-      shopName: this.data.shopName || shop.name,
+      shopName: shop.name,
       dishId: f.dishId,
       dishName: f.dishName,
       suggestedPrice: priceCents,
