@@ -160,6 +160,7 @@ Page({
 
   clearDone() {
     if (!this.data.doneCount) return;
+    this.setData({ swipeSeq: this.data.swipeSeq + 1 });
     sync.markLocalChange();
     store.clearDoneCartLines();
     this.refresh(true);
@@ -181,6 +182,7 @@ Page({
   },
 
   swipeDelete(e) {
+    this.setData({ swipeSeq: this.data.swipeSeq + 1 });
     const { dishid, note, size, qty } = e.currentTarget.dataset;
     sync.markLocalChange();
     store.changeCartQuantity(Number(dishid), note, -Math.max(1, Number(qty) || 1), size);

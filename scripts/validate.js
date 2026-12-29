@@ -2050,6 +2050,166 @@ async function testAuditFixes(seed) {
   cloudHandler = null;
 }
 
+async function testPostAuditFixes(seed) {
+  const store = require('../utils/store');
+  const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+  const yuanCents = (text) => {
+    const n = parseFloat(String(text || '').replace(/[¥,\s]/g, ''));
+    return isFinite(n) ? Math.round(n * 100) : 0;
+  };
+  const pad = (n) => (n < 10 ? '0' + n : '' + n);
+  const today = new Date();
+  const todayKey = today.getFullYear() + '-' + pad(today.getMonth() + 1) + '-' + pad(today.getDate());
+
+  /* 1. 统计 KPI：中途离开要落到终值；切时段要从当前屏幕值接着播 */
+  resetStorage();
+  store.resetCache();
+  store.init();
+  store.load();
+  const monthLogs = [];
+  for (let i = 0; i < 40; i++) {
+    monthLogs.push({
+      id: i + 1, date: todayKey, ts: i + 1, name: '猪脚饭', shopName: '烧腊',
+      hallName: '荷园', priceCents: 1500, rating: 0
+    });
+  }
+  monthLogs.push({
+    id: 41, date: today.getFullYear() + '-' + pad(today.getMonth() + 1) + '-01',
+    ts: 0, name: '云吞面', shopName: '云吞', hallName: '芷园', priceCents: 2000, rating: 0
+  });
+  wx.setStorageSync('hc_eatlog', monthLogs);
+
+  const stats = mountPage('pages/stats/stats.js');
+  stats.onShow();
+  assert(!!stats._kpiCancel, 'stats starts a KPI tween on show');
+  assert(stats.data.kpiSpendText !== stats.data.kpis.spendText || stats.data.kpiTimes !== stats.data.kpis.times,
+    'KPI text is still interpolating after the first tween frame');
+  stats.onHide();
+  assertEqual(stats.data.kpiSpendText, stats.data.kpis.spendText, 'hiding stats snaps spend to the true KPI');
+  assertEqual(stats.data.kpiTimes, stats.data.kpis.times, 'hiding stats snaps times to the true KPI');
+  assertEqual(stats.data.kpiAvgText, stats.data.kpis.avgMealText, 'hiding stats snaps average meal spend');
+  assertEqual(stats.data.kpiDailyText, stats.data.kpis.dailyAvgText, 'hiding stats snaps daily average spend');
+  assert(!stats._kpiCancel, 'hiding stats clears the KPI tween handle');
+  stats.onShow();
+  assertEqual(stats.data.kpiSpendText, stats.data.kpis.spendText, 'returning to stats never shows a frozen intermediate spend');
+  assertEqual(stats.data.kpiTimes, stats.data.kpis.times, 'returning to stats never shows a frozen intermediate count');
+  stats.onUnload();
+
+  const statsSwitch = mountPage('pages/stats/stats.js');
+  statsSwitch.onShow();
+  const midSpend = statsSwitch._kpiSpend;
+  const midTimes = statsSwitch._kpiTimes;
+  const midText = statsSwitch.data.kpiSpendText;
+  assert(midSpend < statsSwitch.data.kpis.spendCents, 'mid-tween spend stays below the month target');
+  statsSwitch.setRange(tapOn({ range: 'week' }));
+  assert(Math.abs(yuanCents(statsSwitch.data.kpiSpendText) - yuanCents(midText)) < 200,
+    'switching period mid-tween starts from the currently displayed spend');
+  assert(Math.abs((statsSwitch._kpiSpend || 0) - midSpend) < 200,
+    'switching period mid-tween keeps the tracked spend near the on-screen value');
+  assert(Math.abs((statsSwitch._kpiTimes || 0) - midTimes) < 2,
+    'switching period mid-tween keeps the tracked times near the on-screen value');
+  statsSwitch.onUnload();
+
+  /* 2. 搜索加载更多：延迟 setData 回调在换食堂或返回时必须丢弃 */
+  resetStorage();
+  store.resetCache();
+  store.init();
+  store.load();
+  const deferSetData = (page) => {
+    const raw = page.setData.bind(page);
+    const pending = [];
+    page.setData = function (patch, cb) {
+      raw(patch);
+      if (typeof cb === 'function') pending.push(cb);
+    };
+    page.flushSetData = function () {
+      while (pending.length) pending.shift().call(page);
+    };
+    return page;
+  };
+  const search = deferSetData(mountPage('pages/search/search.js'));
+  search.doSearch('肉');
+  search.flushSetData();
+  const bigHalls = search.data.searchHalls.filter((h) => h.count > 40).sort((a, b) => b.count - a.count);
+  assert(bigHalls.length >= 2, '肉 matches at least two halls with more than one page');
+  const hallA = bigHalls[0];
+  const hallB = bigHalls[1];
+  search.tapSearchHall({ detail: { hallId: hallA.hallId }, currentTarget: { dataset: {} } });
+  search.flushSetData();
+  assertEqual(search.data.results.length, 40, 'opening a large hall renders the first page');
+  search.loadMoreResults();
+  search.tapSearchHall({ detail: { hallId: hallB.hallId }, currentTarget: { dataset: {} } });
+  search.flushSetData();
+  assertEqual(search.data.selHallName, hallB.hallName, 'switching halls keeps the newly opened hall');
+  assert(search.data.results.length > 0 && search.data.results.every((x) => x.hallId === hallB.hallId),
+    'deferred load-more does not mix dishes from the previous hall');
+  assertEqual(search.data.results.length, Math.min(40, hallB.count), 'switched hall still shows only its own first page');
+  assert(!search.data.loadingMore, 'aborted load-more clears the loadingMore flag');
+
+  search.backToSearchHalls();
+  search.flushSetData();
+  search.tapSearchHall({ detail: { hallId: hallA.hallId }, currentTarget: { dataset: {} } });
+  search.flushSetData();
+  search.loadMoreResults();
+  search.backToSearchHalls();
+  search.flushSetData();
+  assertEqual(search.data.searchStep, 'halls', 'going back during load-more returns to the hall list');
+  assertEqual(search.data.results.length, 0, 'going back during load-more does not append leftover dishes');
+  assert(!search.data.loadingMore, 'going back during load-more clears loadingMore');
+
+  /* 3. 清单删除 / 清理要递增 swipeSeq，并清掉失效的 openRow */
+  const cartJs = read('pages/cart/cart.js');
+  assert(/swipeDelete\(e\) \{\s*this\.setData\(\{ swipeSeq: this\.data\.swipeSeq \+ 1 \}\);/.test(cartJs),
+    'swipeDelete bumps swipeSeq before removing the row');
+  assert(/clearDone\(\) \{[\s\S]*this\.setData\(\{ swipeSeq: this\.data\.swipeSeq \+ 1 \}\);/.test(cartJs),
+    'clearDone bumps swipeSeq before removing eaten rows');
+
+  resetStorage();
+  store.resetCache();
+  store.init();
+  store.load();
+  const plain = seed.dishes.find((d) => d.price && !d.sizes);
+  const other = seed.dishes.find((d) => d.price && !d.sizes && d.id !== plain.id);
+  store.addToCart(plain.id, '', 1);
+  store.addToCart(other.id, '', 1);
+  wx.showToast = wx.showToast || function () {};
+  const cart = mountPage('pages/cart/cart.js');
+  cart.refresh(true);
+  const seqBeforeDelete = cart.data.swipeSeq;
+  cart.swipeDelete(tapOn({ dishid: plain.id, note: '', size: '', qty: 1 }));
+  assertEqual(cart.data.swipeSeq, seqBeforeDelete + 1, 'swipeDelete increments swipeSeq');
+  store.toggleCartDone(other.id, '', '');
+  cart.refresh(true);
+  const seqBeforeClear = cart.data.swipeSeq;
+  cart.clearDone();
+  assertEqual(cart.data.swipeSeq, seqBeforeClear + 1, 'clearDone increments swipeSeq');
+
+  const swipeMod = { exports: {} };
+  new Function('module', read('pages/cart/swipe.wxs'))(swipeMod);
+  const swipe = swipeMod.exports;
+  const rows = [0, 1].map(() => {
+    const state = {};
+    return { x: 0, getDataset: () => ({ ww: 390 }), getState: () => state, setStyle(s) { this.x = Number(/-?\d+/.exec(s.transform)[0]); } };
+  });
+  const page = { selectComponent: () => rows[0], callMethod() {} };
+  const drag = (row, from, to) => {
+    const at = (x) => ({ instance: row, touches: [{ clientX: x, clientY: 300 }] });
+    swipe.touchstart(at(from), page);
+    swipe.touchmove(at(to), page);
+    swipe.touchend(at(to), page);
+  };
+  drag(rows[0], 300, 200);
+  assertEqual(rows[0].x, -168, 'first cart row opens before it is deleted');
+  rows[0].getState = () => { throw new Error('detached'); };
+  rows[0].setStyle = () => { throw new Error('detached'); };
+  let staleThrew = false;
+  try { drag(rows[1], 300, 200); } catch (err) { staleThrew = true; }
+  assert(!staleThrew, 'opening another row after a deleted swipe row does not touch the stale node');
+  assertEqual(rows[1].x, -168, 'the next cart row still opens after openRow went stale');
+  swipe.closeRow(1, 0, page, rows[1]);
+  assertEqual(rows[1].x, 0, 'swipeSeq close still retracts the live row');
+}
+
 async function main() {
   const seed = require('../data/seed');
   validateSeed(seed);
@@ -2079,6 +2239,7 @@ async function main() {
   testUiDetails(seed);
   testFinalReview(seed);
   await testAuditFixes(seed);
+  await testPostAuditFixes(seed);
 
   console.log('passed:', passed);
   console.log('failed:', failed);

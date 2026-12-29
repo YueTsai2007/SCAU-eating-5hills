@@ -16,8 +16,10 @@ function clampX(x) {
 
 function closeOpenRow(except) {
   if (!openRow || openRow === except) return
-  openRow.getState().open = false
-  openRow.setStyle({ transform: 'translateX(0px)', transition: EASE })
+  try {
+    if (openRow.getState) openRow.getState().open = false
+    if (openRow.setStyle) openRow.setStyle({ transform: 'translateX(0px)', transition: EASE })
+  } catch (err) { /* 行已被删除或节点已卸载 */ }
   openRow = null
 }
 
@@ -85,10 +87,17 @@ function touchcancel(e, ins) {
 
 /* 页面递增 swipeSeq 时收回所有滑开的行 */
 function closeRow(seq, oldSeq, ins, instance) {
-  if (!instance.getState().open) return
-  instance.getState().open = false
-  instance.setStyle({ transform: 'translateX(0px)', transition: EASE })
-  if (openRow === instance) openRow = null
+  try {
+    if (!instance || !instance.getState || !instance.getState().open) {
+      if (openRow === instance) openRow = null
+      return
+    }
+    instance.getState().open = false
+    instance.setStyle({ transform: 'translateX(0px)', transition: EASE })
+    if (openRow === instance) openRow = null
+  } catch (err) {
+    if (openRow === instance) openRow = null
+  }
 }
 
 module.exports = {

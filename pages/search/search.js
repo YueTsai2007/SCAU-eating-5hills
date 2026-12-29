@@ -106,6 +106,7 @@ Page({
     if (kw !== this.data.kw) this.setData({ kw });
     if (this._searchTimer) clearTimeout(this._searchTimer);
     if (!kw && !this.data.filterOn) {
+      this.bumpSearchGen();
       this._allResults = [];
       this._hallResults = [];
       this.disconnectWindow();
@@ -115,6 +116,7 @@ Page({
       });
       return;
     }
+    this.bumpSearchGen();
     if (!this.data.searching) this.setData({ searching: true });
     this._searchTimer = setTimeout(() => this.doSearch(kw), this.SEARCH_DELAY);
   },
@@ -171,7 +173,12 @@ Page({
     this.setData({ recentSearches: prefs.recentSearches });
   },
 
+  bumpSearchGen() {
+    this._searchGen = (this._searchGen || 0) + 1;
+  },
+
   doSearch(kw) {
+    this.bumpSearchGen();
     store.ensureSearchIndex();
     const d = store.load();
     const found = searchUtil.searchDishes(d, kw || '', format.yuan);
@@ -245,6 +252,7 @@ Page({
     const hallId = Number((e.detail && (e.detail.hallId || e.detail.id)) || e.currentTarget.dataset.hallId) || 0;
     const hall = this.data.searchHalls.find((h) => h.hallId === hallId);
     if (!hall) return;
+    this.bumpSearchGen();
     this.rememberSearch(this.data.kw);
     this._hallResults = (this._allResults || []).filter((x) => x.hallId === hallId);
     const first = this._hallResults.slice(0, this.SEARCH_PAGE);
@@ -257,6 +265,7 @@ Page({
   },
 
   backToSearchHalls() {
+    this.bumpSearchGen();
     this._hallResults = [];
     this.disconnectWindow();
     this.setData({
@@ -266,7 +275,8 @@ Page({
       chunks: [],
       windowed: false,
       total: (this._allResults || []).length,
-      hasMore: false
+      hasMore: false,
+      loadingMore: false
     });
   },
 
@@ -326,7 +336,12 @@ Page({
       return;
     }
     if (this.data.loadingMore) return;
+    const gen = this._searchGen || 0;
     this.setData({ loadingMore: true }, () => {
+      if (gen !== (this._searchGen || 0) || this.data.searchStep !== 'dishes' || this._hallResults !== all) {
+        if (this.data.loadingMore) this.setData({ loadingMore: false });
+        return;
+      }
       const batch = all.slice(start, start + this.SEARCH_PAGE);
       const nextLen = start + batch.length;
       const hasMore = nextLen < all.length;
@@ -373,6 +388,7 @@ Page({
       clearTimeout(this._searchTimer);
       this._searchTimer = null;
     }
+    this.bumpSearchGen();
     this._allResults = [];
     this._hallResults = [];
     this.disconnectWindow();
