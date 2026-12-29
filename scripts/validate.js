@@ -1092,8 +1092,8 @@ function testPhaseComponents() {
   assert(/max-width:\s*520px/.test(sheetWxss), 'bottom-sheet centers as a 520px card on wide screens');
   assert(/width:\s*520px/.test(tabWxss) && /max-width:\s*520px/.test(tabWxss), 'tab bar becomes a centered 520px pill on wide screens');
   const hallsWxss = fs.readFileSync(path.join(root, 'pages/halls/halls.wxss'), 'utf8');
-  assert(/@media \(min-width:\s*600px\)/.test(hallsWxss) && /grid-template-columns:\s*1fr 1fr/.test(hallsWxss), 'halls uses a 2-column shop grid on foldables');
-  assert(/@media \(min-width:\s*900px\)/.test(hallsWxss) && /1fr 1fr 1fr/.test(hallsWxss), 'halls uses a 3-column shop grid on tablets');
+  assert(/@media \(min-width:\s*600px\)/.test(hallsWxss) && /repeat\(2, minmax\(0, 1fr\)\)/.test(hallsWxss), 'halls uses a 2-column shop grid on foldables');
+  assert(/@media \(min-width:\s*900px\)/.test(hallsWxss) && /repeat\(3, minmax\(0, 1fr\)\)/.test(hallsWxss), 'halls uses a 3-column shop grid on tablets');
   assert(/max-width:\s*1120px/.test(hallsWxss), 'halls workspace is capped at 1120px');
   assert(/@media \(min-width:\s*720px\)/.test(shopWxssGlass) && /shop-split/.test(shopWxssGlass), 'shop page switches to master-detail on wide screens');
   const statsWxssWide = fs.readFileSync(path.join(root, 'pages/stats/stats.wxss'), 'utf8');
@@ -1176,7 +1176,106 @@ function testLazySearchAndWindow(seed) {
   assertEqual(windowing.flattenVisible(moved).length, moved.filter((c) => c.visible).reduce((s, c) => s + c.count, 0), 'visible flatten matches visible chunks');
 }
 
+/** 拆成 { media, selector, decls } 列表；@supports 视同基础规则，@keyframes 跳过。 */
+function parseWxss(css) {
+  const rules = [];
+  const src = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const walk = (text, media) => {
+    let i = 0;
+    while (i < text.length) {
+      const open = text.indexOf('{', i);
+      if (open < 0) return;
+      let depth = 1;
+      let end = open + 1;
+      while (end < text.length && depth) {
+        if (text[end] === '{') depth++;
+        if (text[end] === '}') depth--;
+        end++;
+      }
+      const head = text.slice(i, open).trim();
+      const body = text.slice(open + 1, end - 1);
+      if (/^@media/.test(head)) walk(body, head);
+      else if (/^@supports/.test(head)) walk(body, media);
+      else if (head[0] !== '@') {
+        head.split(',').forEach((selector) => {
+          rules.push({ media, selector: selector.trim(), decls: body.split(';').map((d) => d.split(':').map((x) => x.trim())).filter((d) => d.length === 2) });
+        });
+      }
+      i = end;
+    }
+  };
+  walk(src, '');
+  return rules;
+}
+
+function wxssFiles() {
+  const out = ['app.wxss', 'custom-tab-bar/index.wxss'];
+  ['pages', 'components'].forEach((dir) => {
+    fs.readdirSync(path.join(root, dir)).forEach((name) => {
+      fs.readdirSync(path.join(root, dir, name)).filter((f) => /\.wxss$/.test(f)).forEach((f) => out.push(dir + '/' + name + '/' + f));
+    });
+  });
+  return out;
+}
+
+/** 1024px 平板上 1rpx≈1.37px：基础规则里偏大的 rpx 必须在宽屏断点里有同类名、同属性的 px 覆盖。 */
+function testWideScreenStyles() {
+  const LARGE = { 'font-size': 20, width: 60, height: 60, 'min-height': 60, padding: 20, margin: 20, gap: 16 };
+  const familyOf = (prop) => prop.replace(/^(padding|margin)-.*/, '$1');
+  const classOf = (selector) => {
+    const last = selector.split(/[\s>+~]+/).pop();
+    const m = last.match(/\.[\w-]+/);
+    return m && !/::/.test(last) ? m[0] : '';
+  };
+  const markup = wxssFiles().map((f) => path.join(root, f.replace(/\.wxss$/, '.wxml'))).filter((f) => fs.existsSync(f)).map((f) => fs.readFileSync(f, 'utf8')).join('\n');
+  /* 食堂侧栏在 >=600px 整体隐藏，不需要 px 覆盖 */
+  const HIDDEN_WIDE = ['.side', '.side-tail', '.side-item', '.side-name'];
+  const isUsed = (cls) => HIDDEN_WIDE.indexOf(cls) < 0 && markup.indexOf(cls.slice(1)) >= 0;
+  const files = wxssFiles().map((file) => ({ file, rules: parseWxss(fs.readFileSync(path.join(root, file), 'utf8')) }));
+  const wideOf = (rules) => {
+    const map = {};
+    rules.filter((r) => /min-width:\s*(600|640|680)px/.test(r.media)).forEach((r) => {
+      r.decls.forEach(([prop, value]) => {
+        if (!/rpx/.test(value)) map[classOf(r.selector) + '|' + familyOf(prop)] = true;
+      });
+    });
+    return map;
+  };
+  const shared = wideOf([].concat(...files.filter((f) => !/^pages\//.test(f.file)).map((f) => f.rules)));
+  const missing = [];
+  files.forEach(({ file, rules }) => {
+    const own = wideOf(rules);
+    rules.filter((r) => !r.media).forEach((r) => {
+      r.decls.forEach(([prop, value]) => {
+        const family = familyOf(prop);
+        const limit = LARGE[family];
+        const max = Math.max(0, ...(value.match(/[\d.]+(?=rpx)/g) || []).map(Number));
+        const cls = classOf(r.selector);
+        if (!limit || max < limit || !cls || !isUsed(cls)) return;
+        if (!own[cls + '|' + family] && !shared[cls + '|' + family]) missing.push(file + ' ' + r.selector + ' { ' + prop + ': ' + value + ' }');
+      });
+    });
+    rules.forEach((r) => r.decls.filter((d) => d[0] === 'grid-template-columns').forEach((d) => {
+      assert(!/1fr/.test(d[1].replace(/minmax\(0, 1fr\)/g, '')), file + ' ' + r.selector + ' grid tracks use minmax(0, 1fr)');
+    }));
+  });
+  assert(parseWxss(fs.readFileSync(path.join(root, 'pages/halls/halls.wxss'), 'utf8')).some((r) => /min-width:\s*600px/.test(r.media) && r.selector === '.side' && r.decls.some((d) => d[0] === 'display' && d[1] === 'none')), 'halls sidebar is hidden on wide screens');
+  assert(!missing.length, 'large rpx values have px overrides on wide screens:\n  ' + missing.join('\n  '));
+
+  const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+  const tabRules = parseWxss(read('custom-tab-bar/index.wxss')).filter((r) => /min-width/.test(r.media));
+  assert(tabRules.some((r) => r.decls.some((d) => d[0] === 'overflow' && d[1] === 'visible')), 'wide tab bar pill does not clip the cart badge');
+  const shopWxml = read('pages/shop/shop.wxml');
+  assert(/scroll-x="\{\{!shopSplit\}\}"/.test(shopWxml) && /scroll-y="\{\{shopSplit\}\}"/.test(shopWxml), 'shop categories scroll vertically in the split layout');
+  assert(/shopSplit \? '' : [^}]*navPadRight/.test(shopWxml), 'shop sidebar title ignores the capsule inset in the split layout');
+}
+
 function testLayoutHelpers() {
+  const windowing = require('../utils/windowing');
+  assertEqual(windowing.placeholderHeight(42, 390), 42 * windowing.ROW_RPX + 'rpx', 'phone placeholder is one column in rpx');
+  assertEqual(windowing.placeholderHeight(42, 768), 21 * 82 + 'px', 'two-column placeholder counts rows');
+  assertEqual(windowing.placeholderHeight(41, 1024), 14 * 82 + 'px', 'three-column placeholder rounds rows up');
+
   const layout = require('../utils/layout');
   assertEqual(layout.breakpointOf(320), 'compact', '<=360px is compact');
   assertEqual(layout.breakpointOf(360), 'compact', '360px stays compact');
@@ -1217,6 +1316,20 @@ function testLayoutHelpers() {
   assert(thinned[28].showValue, 'today bar keeps its value label');
   const tapped = layout.thinTrendLabels(monthBars, { todayKey: '2026-12-29', activeKey: '2026-12-08' });
   assert(tapped[7].active && tapped[7].showValue, 'tapped bar stays labeled');
+  const labelGap = (bars) => {
+    const at = bars.map((b, i) => (b.showValue ? i : -1)).filter((i) => i >= 0);
+    return Math.min(...at.slice(1).map((n, i) => n - at[i]));
+  };
+  for (let peak = 0; peak < 31; peak++) {
+    const bars = monthBars.map((b, i) => Object.assign({}, b, { peak: i === peak }));
+    for (let tap = -1; tap < 31; tap++) {
+      const res = layout.thinTrendLabels(bars, { todayKey: '2026-12-29', activeKey: tap < 0 ? '' : bars[tap].key });
+      if (labelGap(res) < layout.TREND_LABEL_GAP || (tap >= 0 && !res[tap].showValue) || (tap < 0 && !res[peak].showValue)) {
+        assert(false, 'trend labels collide or drop priority: peak ' + peak + ', tapped ' + tap);
+      }
+    }
+  }
+  assert(labelGap(thinned) >= layout.TREND_LABEL_GAP, 'trend value labels keep a safe distance');
   const weekBars = [];
   for (let i = 0; i < 7; i++) {
     weekBars.push({ key: 'w' + i, valueText: '¥1.00', spendCents: 100, peak: i === 3 });
@@ -1272,6 +1385,7 @@ async function main() {
   testTweenHelper();
   testLazySearchAndWindow(seed);
   testLayoutHelpers();
+  testWideScreenStyles();
   testHighlightAndRecent();
 
   console.log('passed:', passed);
