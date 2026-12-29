@@ -1688,6 +1688,78 @@ async function testSecondReview(seed) {
   cloudHandler = null;
 }
 
+function testUiDetails(seed) {
+  const store = require('../utils/store');
+  resetStorage();
+  store.resetCache();
+  store.init();
+  store.load();
+  cloudHandler = () => ({ ok: true, summary: {} });
+  const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+  const plain = seed.dishes.find((d) => d.price && !d.sizes);
+  const shop = store.shopById(plain.shopId);
+  const hall = store.hallById(shop.hallId);
+
+  const page = mountPage('pages/shop/shop.js', { shopId: String(plain.shopId) });
+  page.refresh(true);
+  page.openDishMenu({ detail: { id: plain.id } });
+  assertEqual(page.data.dishMenu.name, plain.name, 'dish menu opens for the tapped dish');
+  page.menuMark(tapOn({ mark: 'fav' }));
+  page.onHide();
+  assert(store.getPrefs().favDishes.indexOf(plain.id) >= 0 && !page.data.dishMenu, 'favoriting from the dish menu saves and closes it');
+  assertEqual(page.findDish(plain.id).mark, 'fav', 'the dish card shows the new mark without a full refresh');
+  page.openDishMenu({ detail: { id: plain.id } });
+  page.menuNote();
+  page.onNoteInput({ detail: { value: '少盐' } });
+  page.saveNote();
+  assertEqual(store.getPrefs().notes.dishes[plain.id], '少盐', 'note can be written from the dish menu');
+  page.openDishMenu({ detail: { id: plain.id } });
+  assert(page.data.dishMenu.mark === 'fav' && page.data.dishMenu.note === '少盐' && !page.data.dishMenu.custom, 'dish menu reflects saved mark and note');
+  const share = page.onShareAppMessage({ from: 'button', target: { dataset: { dishId: plain.id } } });
+  assert(share.path.indexOf('dishId=' + plain.id) > 0, 'sharing from the dish menu links to the dish');
+  page.onHide();
+
+  const shopWxml = read('pages/shop/shop.wxml');
+  assertEqual((shopWxml.match(/\{\{shopName\}\}/g) || []).length, 1, 'shop name appears once');
+  assert(/open-type="share" data-dish-id="\{\{dishMenu\.id\}\}"/.test(shopWxml), 'dish menu keeps a native share button');
+  const dishWxml = read('components/dish-row/index.wxml');
+  assert(/wx:if="\{\{description\}\}"/.test(dishWxml) && !/description \|\| category/.test(dishWxml), 'dish card does not repeat the category as description');
+
+  store.addToCart(plain.id, '', 2);
+  const cart = mountPage('pages/cart/cart.js');
+  cart.refresh(true);
+  assert(cart.data.groups[0].where.indexOf(hall.name) === 0, 'cart shows which hall the shop is in');
+  assertEqual(cart.data.todoText, '¥' + (plain.price * 2 / 100).toFixed(2), 'cart shows the amount still to eat');
+  store.toggleCartDone(plain.id, '', '');
+  cart.refresh(true);
+  assertEqual(cart.data.todoText, '', 'eaten dishes leave the remaining amount');
+  assert(!/disabled="\{\{!doneCount\}\}"/.test(read('pages/cart/cart.wxml')), 'clear button is hidden instead of looking tappable');
+
+  const profile = mountPage('pages/profile/profile.js');
+  for (let i = 0; i < 4; i++) profile.tapVersion();
+  assert(!profile.data.showTools, 'maintainer tools stay hidden by default');
+  profile.tapVersion();
+  assert(profile.data.showTools, 'five taps on the version reveal maintainer tools');
+  assert(/查看结果/.test(read('components/shop-card/index.wxml')) && /variant="hall"/.test(read('pages/search/search.wxml')), 'search hall cards say they lead to results');
+
+  const luminance = (hex) => [1, 3, 5].map((i) => parseInt(hex.substr(i, 2), 16) / 255)
+    .map((c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)))
+    .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+  const secondary = /--text-secondary:\s*(#[0-9A-Fa-f]{6})/.exec(read('app.wxss'))[1];
+  const page0 = luminance('#F6F7F9');
+  assert((page0 + 0.05) / (luminance(secondary) + 0.05) >= 4.5, 'secondary text keeps 4.5:1 contrast on the page background');
+  wxssFiles().forEach((file) => {
+    const css = read(file);
+    assert(!/#7C867E|#A8B0A8/i.test(css), file + ' does not use the old low-contrast greys');
+    parseWxss(css).forEach((r) => r.decls.filter((d) => d[0] === 'font-size').forEach((d) => {
+      const rpx = /^([\d.]+)rpx$/.exec(d[1]);
+      const px = /^([\d.]+)px$/.exec(d[1]);
+      assert(!(rpx && Number(rpx[1]) < 20) && !(px && Number(px[1]) < 11), file + ' ' + r.selector + ' text is not smaller than 20rpx / 11px');
+    }));
+  });
+  cloudHandler = null;
+}
+
 async function main() {
   const seed = require('../data/seed');
   validateSeed(seed);
@@ -1714,6 +1786,7 @@ async function main() {
   await testPageRegressions(seed);
   testSwipeRows();
   await testSecondReview(seed);
+  testUiDetails(seed);
 
   console.log('passed:', passed);
   console.log('failed:', failed);
