@@ -160,6 +160,8 @@ Page({
   onShow() {
     this.applyLayout();
     this.refresh();
+    /* onHide 断开了分类观察器；菜单没变时 refresh 会直接返回，要在这里接回去 */
+    if (!this._spy) this.bindSpy();
     this.unsubscribe();
     this._unsub = getApp().subscribe(() => this.refresh(true));
   },
@@ -260,7 +262,6 @@ Page({
       shopImageFailed: false,
       notice: shop ? (shop.notice || '') : '',
       noticeLong: !!(shop && shop.notice && shop.notice.length > 22),
-      noticeExpanded: false,
       categories,
       category,
       spyCategory: category === '全部' ? (this.data.spyCategory || '全部') : category,
@@ -268,7 +269,8 @@ Page({
       shopLikes: this._likesData['s:' + this.data.shopId] || null,
       shopMark: prefsUtil.markOf(prefs, 'shops', this.data.shopId),
       shopNote: prefsUtil.noteOf(prefs, 'shops', this.data.shopId),
-      shopMissing: !shop
+      shopMissing: !shop,
+      noGlass: !!getApp().globalData.noGlass
     }, () => {
       if (!this._likesLoaded) {
         this._likesLoaded = true;
@@ -308,7 +310,8 @@ Page({
   loadLikes() {
     const targets = ['s:' + this.data.shopId];
     (this._allGroups || this.data.groups).forEach((g) => {
-      g.dishes.forEach((x) => targets.push('d:' + x.id));
+      /* 自加菜的编号只在本机有效，投票会和别人的自加菜混在一起 */
+      g.dishes.forEach((x) => { if (!x.custom) targets.push('d:' + x.id); });
     });
     Promise.all(targets.map((t) => likes.get(t).then((v) => [t, v]))).then((pairs) => {
       pairs.forEach(([t, v]) => { this._likesData[t] = v; });
@@ -789,7 +792,10 @@ Page({
 
   onFeedbackInput(e) {
     const field = e.currentTarget.dataset.field;
-    this.setData({ ['feedbackForm.' + field]: e.detail.value });
+    const patch = { ['feedbackForm.' + field]: e.detail.value };
+    /* 手动改了菜名，就不再是之前点选的那道菜 */
+    if (field === 'dishName') patch['feedbackForm.dishId'] = 0;
+    this.setData(patch);
   },
 
   submitFeedback() {

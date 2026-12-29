@@ -228,8 +228,11 @@ Page({
       floorId,
       shops,
       status: app.globalData.status,
-      conflict: app.globalData.conflict
+      conflict: app.globalData.conflict,
+      noGlass: !!app.globalData.noGlass
     });
+    const bar = typeof this.getTabBar === 'function' ? this.getTabBar() : null;
+    if (bar && bar.syncGlass) bar.syncGlass();
     shops.forEach((s, i) => {
       if (s.imageId && !store.localImage('shops', s.id)) {
         imagesUtil.resolve('shops', { id: s.id, imageId: s.imageId }).then((p) => {

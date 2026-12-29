@@ -17,8 +17,8 @@ App({
   },
 
   bumpCartBadge() {
+    /* 只记时间，标签栏下次显示时读取；通知页面会让店铺页每点一次 ＋ 就整页重绘 */
     this.globalData.cartBumpAt = Date.now();
-    this.notify();
   },
   _listeners: [],
   _syncing: false,
@@ -34,9 +34,9 @@ App({
       this.globalData.noGlass = !!noGlass;
       this.notify();
     });
+    /* 各页面自己监听尺寸并重排，这里不用通知它们重新取数 */
     layout.onWindowResize(() => {
       this.globalData.layoutBp = layout.getNavMetrics().breakpoint;
-      this.notify();
     });
     store.init();
     /* 新菜单生效后让当前页面重新取数，否则首页会一直停在旧店铺列表 */

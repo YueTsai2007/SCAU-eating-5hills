@@ -97,7 +97,7 @@ Page({
   },
 
   refresh(force) {
-    const rev = store.eatLogRevision();
+    const rev = store.eatLogRevision() + '@' + layout.todayKey(new Date());
     if (!force && this._ready && this._logRev === rev &&
         this._shownRange === this.data.range &&
         this._shownYear === this.data.year &&
