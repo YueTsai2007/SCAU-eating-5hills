@@ -1172,6 +1172,7 @@ function testLazySearchAndWindow(seed) {
   assertEqual(chunks.length, 4, '130 items split into 4 chunks of 40');
   assert(chunks[0].visible && chunks[2].visible && !chunks[3].visible, 'initial window keeps the first chunks visible');
   const moved = windowing.applyVisibility(chunks, [3]);
+  assert(windowing.applyVisibility(moved, [])[3].visible, 'no visibility report keeps the current chunks open');
   assert(moved[3].visible && moved[2].visible && !moved[0].visible, 'windowing keeps neighbors and collapses far chunks');
   assertEqual(windowing.flattenVisible(moved).length, moved.filter((c) => c.visible).reduce((s, c) => s + c.count, 0), 'visible flatten matches visible chunks');
 }
@@ -1365,6 +1366,328 @@ function testHighlightAndRecent() {
   assert(recent.CAMPUS_PILLS.indexOf('麻辣烫') >= 0, 'campus pills include 麻辣烫');
 }
 
+/** 在内存里运行真实页面代码：setData 直接写 data，不渲染。 */
+function mountPage(file, query) {
+  let def;
+  global.Page = (d) => { def = d; };
+  reload('../' + file);
+  const page = Object.assign({}, def, {
+    data: JSON.parse(JSON.stringify(def.data)),
+    setData(patch, cb) {
+      Object.keys(patch).forEach((key) => {
+        const parts = key.replace(/\[(\d+)\]/g, '.$1').split('.');
+        let cur = this.data;
+        parts.slice(0, -1).forEach((p) => { cur = cur[p]; });
+        cur[parts[parts.length - 1]] = patch[key];
+      });
+      if (cb) cb.call(this);
+    },
+    selectComponent() { return null; }
+  });
+  if (page.onLoad) page.onLoad(query || {});
+  return page;
+}
+
+const tapOn = (dataset) => ({ currentTarget: { dataset }, detail: {} });
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function testStoreRegressions(seed) {
+  const store = require('../utils/store');
+  const fresh = () => { resetStorage(); store.resetCache(); store.init(); store.load(); };
+  const plain = seed.dishes.find((d) => d.price && !d.sizes);
+
+  fresh();
+  store.changeCartQuantity(plain.id, '', 1);
+  store.toggleCartDone(plain.id, '', '');
+  store.addToCart(plain.id, '', 1);
+  assertEqual(store.loadEatLogs()[0].priceCents, plain.price, 'adding an eaten dish again keeps the old record amount');
+  assert(store.load().cart.length === 1 && !store.load().cart[0].done && store.load().cart[0].quantity === 1, 'adding an eaten dish again creates a fresh uneaten line');
+  store.addToCart(plain.id, '', 2);
+  assertEqual(store.cartCountOfDish(plain.id), 3, 'adding an uneaten dish accumulates');
+  store.toggleCartDone(plain.id, '', '');
+  assertEqual(store.loadEatLogs().length, 2, 'the second meal gets its own record');
+  store.rateEatLog(store.load().cart[0].eatLogId, 5);
+  store.changeCartQuantity(plain.id, '', 1);
+  assertEqual(store.loadEatLogs().map((l) => l.priceCents).join(), [plain.price, plain.price * 4].join(), 'quantity change only touches the record of its own line');
+
+  fresh();
+  const maxDish = Math.max(...seed.dishes.map((d) => d.id));
+  const upgrade = (version, extra) => store.applyRemoteMenu({ version, halls: seed.halls, shops: seed.shops, dishes: seed.dishes.concat(extra) });
+  const mine = store.addDish(1, '自加菜', '推荐', '', 1200);
+  assert(mine >= store.CUSTOM_ID_BASE, 'new custom dishes use the reserved id range');
+  assertEqual(store.exportSeed().dishes.find((d) => d.name === '自加菜').id, maxDish + 1, 'exportSeed renumbers custom dishes after the official ids');
+
+  /* 旧版本留下的自加菜编号紧跟官方 id，升级时会被官方新菜占用 */
+  const legacyId = maxDish + 1;
+  fresh();
+  storage.hc_data = Object.assign({}, storage.hc_data, {
+    customDishes: [{ id: legacyId, shopId: 1, name: '自加菜', category: '推荐', price: 1200, custom: true }],
+    cart: [{ dishId: legacyId, shopId: 1, dishName: '自加菜', price: 1200, quantity: 2, note: '', size: '' }],
+    prefs: { favDishes: [legacyId], notes: { shops: {}, dishes: { [legacyId]: '少盐' } } }
+  });
+  storage.hc_images = { ['dishes/' + legacyId]: '/local/a.jpg' };
+  storage.hc_eatlog = [{ id: 1, dishId: legacyId, name: '自加菜', priceCents: 1200, date: '2026-12-01' }];
+  store.resetCache();
+  upgrade(seed.version + 1, [{ id: legacyId, shopId: 2, name: '官方新菜', category: '推荐', price: 2000 }]);
+  const kept = store.load().dishes.find((d) => d.name === '自加菜');
+  assert(kept && kept.id >= store.CUSTOM_ID_BASE && kept.custom, 'custom dish survives an official id clash');
+  assertEqual(store.dishById(legacyId).name, '官方新菜', 'official dish keeps its id after a clash');
+  assert(store.load().cart[0].dishId === kept.id && store.load().cart[0].dishName === '自加菜', 'cart follows the moved custom dish');
+  assert(store.getPrefs().favDishes[0] === kept.id && store.getPrefs().notes.dishes[kept.id] === '少盐', 'favorites and notes follow the moved custom dish');
+  assertEqual(store.localImage('dishes', kept.id), '/local/a.jpg', 'local image follows the moved custom dish');
+  assertEqual(store.loadEatLogs()[0].dishId, kept.id, 'eat log follows the moved custom dish');
+  store.resetCache();
+  assertEqual(store.load().dishes.filter((d) => d.name === '自加菜').length, 1, 'moved custom dish stays stable after reload');
+
+  upgrade(seed.version + 2, [{ id: legacyId, shopId: 2, name: '官方新菜', category: '推荐', price: 2000 }, { id: legacyId + 1, shopId: 1, name: '自加菜', category: '推荐', price: 1200 }]);
+  assertEqual(store.load().dishes.filter((d) => d.name === '自加菜').length, 1, 'a custom dish adopted by the official menu is not duplicated');
+  assertEqual(store.load().cart[0].dishId, legacyId + 1, 'cart moves to the adopted official dish');
+
+  resetStorage();
+  storage.hc_data = { seedVersion: seed.version - 1, halls: seed.halls, shops: seed.shops.slice(0, -3), dishes: seed.dishes.slice(0, -50), cart: [], orders: [] };
+  store.resetCache();
+  assertEqual(store.load().shops.length, seed.shops.length, 'legacy upgrade shows newly added official shops');
+  assertEqual(store.load().dishes.length, seed.dishes.length, 'legacy upgrade shows newly added official dishes');
+  storage.hc_data = Object.assign({}, storage.hc_data, { removedShopIds: [seed.shops[0].id], removedDishIds: [seed.dishes[0].id] });
+  store.resetCache();
+  assert(store.shopById(seed.shops[0].id) && store.dishById(seed.dishes[0].id), 'items wrongly marked as removed by an earlier upgrade come back');
+
+  fresh();
+  const gone = store.addDish(1, '待删菜', '推荐', '', 1000);
+  store.addToCart(gone, '', 1);
+  store.setLocalImage('dishes', gone, '/local/b.jpg');
+  store.savePrefs(Object.assign(store.getPrefs(), { favDishes: [gone] }));
+  assert(!store.deleteDish(plain.id) && store.dishById(plain.id), 'official dishes cannot be deleted');
+  assert(store.deleteDish(gone) && !store.dishById(gone), 'custom dish can be deleted');
+  assert(!store.load().cart.length && !store.getPrefs().favDishes.length && !store.localImage('dishes', gone), 'deleting a custom dish clears its cart line, favorite and image');
+
+  const shopImage = require('../utils/shop-image');
+  assert(/noodle-mix/.test(shopImage.get('拉肠拌面', '')) && /baozi/.test(shopImage.get('北方面点', '')), 'specific noodle and pastry names win over the generic 面 rule');
+}
+
+async function testPageRegressions(seed) {
+  const store = require('../utils/store');
+  resetStorage();
+  store.resetCache();
+  store.init();
+  store.load();
+  require('../utils/likes').resetForTest();
+  const listeners = [];
+  const app = {
+    globalData: { status: '', conflict: false },
+    subscribe(fn) { listeners.push(fn); return () => listeners.splice(listeners.indexOf(fn), 1); },
+    bumpCartBadge() {},
+    notify() { listeners.slice().forEach((fn) => fn()); }
+  };
+  global.getApp = () => app;
+  const added = { navigateTo(o) { added.url = o.url; }, showToast() {}, showLoading() {}, hideLoading() {}, vibrateShort() {} };
+  Object.assign(wx, added);
+  const plain = seed.dishes.find((d) => d.price && !d.sizes);
+  const shop = store.shopById(plain.shopId);
+  cloudHandler = (data) => {
+    if (data.action === 'summary') return { ok: true, summary: { ['d:' + plain.id]: { up: 0, down: 9 } } };
+    return { ok: true };
+  };
+
+  const profile = mountPage('pages/profile/profile.js');
+  wx.navigateTo = (o) => { added.url = o.url; };
+  profile.openMark(tapOn({ shopId: plain.shopId, dishId: plain.id, title: plain.name }));
+  assert(added.url.indexOf('name=') < 0, 'favorite dish link does not pass the dish name as shop name');
+  const shopPage = mountPage('pages/shop/shop.js', { shopId: String(plain.shopId), name: encodeURIComponent(plain.name) });
+  assertEqual(shopPage.data.shopName, shop.name, 'shop title comes from the menu, not from the link');
+  shopPage.refresh(true);
+
+  const anchors = [];
+  const rawSet = shopPage.setData;
+  shopPage.setData = function (patch, cb) {
+    if (patch.scrollInto !== undefined) anchors.push(patch.scrollInto);
+    return rawSet.call(this, patch, cb);
+  };
+  const category = shopPage.data.categories[1];
+  shopPage.setCategory(tapOn({ category }));
+  shopPage.setCategory(tapOn({ category }));
+  shopPage.setCategory(tapOn({ category: '全部' }));
+  assertEqual(anchors.join(), 'cat0,,cat0,listTop', 'tapping the same category or 全部 scrolls again');
+  assert(/id="listTop"/.test(fs.readFileSync(path.join(root, 'pages/shop/shop.wxml'), 'utf8')), 'shop list has a top anchor');
+
+  shopPage.openDish({ detail: { id: plain.id } });
+  shopPage.closeModal();
+  shopPage.onHide();
+  assert(!shopPage.data.modal && !shopPage.data.modalLeaving, 'sheet closing while the page hides is finished, not stuck');
+  await wait(220);
+
+  store.addToCart(plain.id, '', 2);
+  const cart = mountPage('pages/cart/cart.js');
+  let badge = 0;
+  cart.getTabBar = () => ({ data: { selected: 1 }, setData() {}, syncCart() { badge = store.load().cart.reduce((n, l) => n + l.quantity, 0); } });
+  cart.onShow();
+  assertEqual(badge, 2, 'cart badge syncs on show');
+  cart.adjust(tapOn({ dishid: plain.id, note: '', size: '', delta: -1 }));
+  assertEqual(badge, 1, 'cart badge follows quantity changes on the cart page');
+  cart.swipeDelete(tapOn({ dishid: plain.id, note: '', size: '', qty: 1 }));
+  assertEqual(badge, 0, 'cart badge follows deletion on the cart page');
+  cart.onHide();
+
+  const search = mountPage('pages/search/search.js');
+  for (const kw of ['猪', '猪脚']) {
+    search.onSearch({ detail: { value: kw } });
+    await wait(170);
+  }
+  assertEqual(search.data.recentSearches.length, 0, 'half-typed keywords are not remembered');
+  search.onConfirm({ detail: { value: '猪脚饭' } });
+  assertEqual(store.getPrefs().recentSearches.join(), '猪脚饭', 'confirmed keyword is remembered');
+  const value = mountPage('pages/search/search.js', { tag: 'value' });
+  await wait(20);
+  assert(value._allResults.length && !value._allResults.some((x) => x.dishId === plain.id), '性价比高 drops dishes with more dislikes than likes');
+
+  /* 长列表：滚到任意位置，屏幕内的段都必须展开 */
+  let report = null;
+  wx.createIntersectionObserver = () => ({
+    relativeTo() { return this; },
+    observe(selector, fn) { report = selector === '.chunk' ? fn : null; },
+    disconnect() { report = null; }
+  });
+  const long = mountPage('pages/search/search.js', { price: 'lt10' });
+  const hall = long.data.searchHalls.slice().sort((a, b) => b.count - a.count)[0];
+  long.tapSearchHall({ detail: { hallId: hall.hallId }, currentTarget: { dataset: {} } });
+  while (long.data.hasMore) long.loadMoreResults();
+  assert(long.data.chunks.length > 4 && report, 'long result list is windowed and observes whole chunks');
+  let blank = 0;
+  for (let i = 0; i < long.data.chunks.length; i++) {
+    if (i) report({ intersectionRatio: 0, dataset: { index: i - 1 } });
+    if (!long.data.chunks.some((c) => c.visible)) blank += 1;
+    report({ intersectionRatio: 0.05, dataset: { index: i } });
+    if (!long.data.chunks[i].visible) blank += 1;
+  }
+  assertEqual(blank, 0, 'the chunk on screen is always rendered');
+  assert(!long.data.chunks[0].visible, 'far chunks still collapse');
+  delete wx.createIntersectionObserver;
+
+  const stats = mountPage('pages/stats/stats.js');
+  stats.openBudget();
+  stats.onBudgetInput({ detail: { value: '600' } });
+  stats.saveBudget();
+  stats.setData({ range: 'week' });
+  stats.openBudget();
+  assertEqual(stats.data.budgetDraft, '', 'week budget does not inherit the month draft');
+  stats.setData({ range: 'month' });
+  stats.openBudget();
+  assertEqual(stats.data.budgetDraft, '600', 'budget sheet shows the saved amount');
+  if (stats._kpiCancel) stats._kpiCancel();
+
+  const halls = mountPage('pages/halls/halls.js');
+  halls.onShow();
+  const before = halls.data.shops.length;
+  const removed = store.shopsOfHall(halls.data.hallId)[0].id;
+  const menu = {
+    version: seed.version + 1, halls: seed.halls,
+    shops: seed.shops.filter((s) => s.id !== removed), dishes: seed.dishes.filter((d) => d.shopId !== removed)
+  };
+  cloudHandler = (data) => (data.action === 'manifest' ? { ok: true, manifest: { version: menu.version } } : { ok: true, menu });
+  let appDef;
+  global.App = (d) => { appDef = d; };
+  Object.assign(wx, { showShareMenu() {}, onNetworkStatusChange() {} });
+  reload('../utils/menuSync');
+  reload('../app');
+  appDef.subscribe(() => app.notify());
+  appDef.onLaunch();
+  await wait(30);
+  assertEqual(halls.data.shops.length, before - 1, 'home refreshes after a background menu update');
+  halls.onHide();
+  cloudHandler = null;
+}
+
+/** 用假的行和页面跑真实 swipe.wxs；page.selectComponent 与微信一致，只返回第一个匹配。 */
+function testSwipeRows() {
+  const mod = { exports: {} };
+  new Function('module', fs.readFileSync(path.join(root, 'pages/cart/swipe.wxs'), 'utf8'))(mod);
+  const swipe = mod.exports;
+  const rows = [0, 1, 2].map(() => {
+    const state = {};
+    return { x: 0, getDataset: () => ({ ww: 390 }), getState: () => state, setStyle(s) { this.x = Number(/-?\d+/.exec(s.transform)[0]); } };
+  });
+  const page = { selectComponent: () => rows[0], callMethod() {} };
+  const drag = (row, from, to) => {
+    const at = (x) => ({ instance: row, touches: [{ clientX: x, clientY: 300 }] });
+    swipe.touchstart(at(from), page);
+    swipe.touchmove(at(to), page);
+    const during = row.x;
+    swipe.touchend(at(to), page);
+    return during;
+  };
+  drag(rows[2], 300, 200);
+  assertEqual(rows.map((r) => r.x).join(), '0,0,-168', 'swiping a row moves that row, not the first one');
+  assertEqual(drag(rows[2], 200, 230), -138, 'dragging an open row continues from its open position');
+  assertEqual(rows[2].x, -168, 'a small drag back keeps the row open');
+  drag(rows[2], 200, 300);
+  assertEqual(rows[2].x, 0, 'dragging right closes the row');
+  drag(rows[1], 300, 200);
+  swipe.closeRow(1, 0, page, rows[1]);
+  assert(rows[1].x === 0 && !rows[1].getState().open, 'rows close after 打卡已吃');
+  const cartWxss = parseWxss(fs.readFileSync(path.join(root, 'pages/cart/cart.wxss'), 'utf8'));
+  assert(!cartWxss.some((r) => r.selector === '.line.done' && r.decls.some((d) => d[0] === 'opacity')), 'eaten rows stay opaque so the actions underneath do not show through');
+  assert(cartWxss.some((r) => !r.media && r.selector === '.swipe-act' && r.decls.some((d) => d[0] === 'width' && d[1] === '84px')), 'the two swipe actions fill the 168px swipe distance');
+}
+
+async function testSecondReview(seed) {
+  const store = require('../utils/store');
+  const likes = require('../utils/likes');
+  const RealDate = Date;
+  resetStorage();
+  store.resetCache();
+  store.init();
+  store.load();
+  likes.resetForTest();
+  const plain = seed.dishes.find((d) => d.price && !d.sizes);
+  cloudHandler = (data) => (data.action === 'summary' ? { ok: true, summary: { 's:1': { up: 5, down: 0 } } } : { ok: true });
+  await likes.get('s:1');
+  likes.vote('s:1', 1);
+  await likes.flushNow();
+  global.Date = class extends RealDate {
+    constructor(...args) { if (args.length) super(...args); else super(RealDate.now() + 86400000); }
+    static now() { return RealDate.now() + 86400000; }
+  };
+  cloudHandler = null;
+  const nextDay = await likes.get('s:1');
+  global.Date = RealDate;
+  assertEqual(nextDay.up + '/' + nextDay.my, '6/0', 'yesterday vote stays in the total when the next day starts offline');
+  likes.resetForTest();
+
+  let observers = 0;
+  wx.createIntersectionObserver = () => {
+    observers += 1;
+    return { relativeTo() { return this; }, observe() {}, disconnect() { observers -= 1; } };
+  };
+  cloudHandler = () => ({ ok: true, summary: {} });
+  const mine = store.addDish(plain.shopId, '自加投票菜', '推荐', '', 900);
+  const page = mountPage('pages/shop/shop.js', { shopId: String(plain.shopId) });
+  page.onShow();
+  page.onHide();
+  page.onShow();
+  assertEqual(observers, 1, 'category highlight keeps following the scroll after returning to the page');
+  await wait(20);
+  assert(page._likesData['d:' + plain.id] && !page._likesData['d:' + mine], 'custom dishes do not take part in shared votes');
+  page.onFeedbackInput({ currentTarget: { dataset: { field: 'detail' } }, detail: { value: 'x' } });
+  page.pickFeedbackDish(tapOn({ id: plain.id }));
+  page.onFeedbackInput({ currentTarget: { dataset: { field: 'dishName' } }, detail: { value: '另一道菜' } });
+  assertEqual(page.data.feedbackForm.dishId, 0, 'typing another dish name drops the previously picked dish');
+  page.onHide();
+  delete wx.createIntersectionObserver;
+
+  const filters = require('../utils/filters');
+  assert(!filters.matchTag({ id: 1, name: '葱花饼', category: '饼类', price: 500 }, { name: '酱香饼', description: '煎饼 · 糖水' }, 'drink'), 'shop description does not turn every dish into a drink');
+
+  resetStorage();
+  store.resetCache();
+  store.init();
+  const menuSync = reload('../utils/menuSync');
+  cloudHandler = (data) => (data.action === 'manifest' ? { ok: true, manifest: { version: seed.version + 1 } } : { ok: false, error: '断网' });
+  await menuSync.checkForUpdate({});
+  const retry = await menuSync.checkForUpdate({});
+  assert(!retry.skipped, 'a failed menu download does not start the cooldown');
+  cloudHandler = null;
+}
+
 async function main() {
   const seed = require('../data/seed');
   validateSeed(seed);
@@ -1387,6 +1710,10 @@ async function main() {
   testLayoutHelpers();
   testWideScreenStyles();
   testHighlightAndRecent();
+  testStoreRegressions(seed);
+  await testPageRegressions(seed);
+  testSwipeRows();
+  await testSecondReview(seed);
 
   console.log('passed:', passed);
   console.log('failed:', failed);

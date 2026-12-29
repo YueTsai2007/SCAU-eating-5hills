@@ -68,7 +68,8 @@ function callCloud(data) {
       if (!r || !r.ok) throw { errMsg: (r && r.error) || '云函数返回异常' };
       return r;
     }),
-    layout.CLOUD_TIMEOUT_MS
+    layout.CLOUD_TIMEOUT_MS,
+    '网络较慢，可能已经提交成功，请稍后再试'
   );
 }
 

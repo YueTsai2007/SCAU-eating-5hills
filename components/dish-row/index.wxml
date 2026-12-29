@@ -18,7 +18,7 @@
       <text wx:if="{{price.dec}}" class="price-dec">{{price.dec}}</text>
       <text wx:if="{{price.suffix}}" class="price-suffix">{{price.suffix}}</text>
     </view>
-    <view class="vote-bar sm">
+    <view wx:if="{{!custom}}" class="vote-bar sm">
       <view class="vote-seg hit {{likes.my === 1 ? 'up' : ''}}" hover-class="press-hover" hover-stay-time="70" data-v="1" catchtap="onVote">
         <image class="vote-ico" src="{{likes.my === 1 ? voteIcons.upOn : voteIcons.up}}" mode="aspectFit"/>
         <text>{{likes.up || 0}}</text>
@@ -36,6 +36,7 @@
       <text class="mark-mini hit {{mark === 'ban' ? 'ban' : ''}}" data-mark="ban" catchtap="onMark">踩雷</text>
       <text class="mark-mini hit" catchtap="onNote">备注</text>
       <button class="mark-mini share-mini hit" open-type="share" data-dish-id="{{id}}" catchtap="noop">分享</button>
+      <text wx:if="{{custom}}" class="mark-mini hit del" catchtap="onDelete">删除</text>
     </view>
   </view>
   <button class="add-btn {{added ? 'just-added' : ''}}" size="mini"

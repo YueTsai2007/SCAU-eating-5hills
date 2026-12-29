@@ -92,8 +92,9 @@ page {
   align-items: stretch;
 }
 
+/* 两个按钮合计 168px，与 swipe.wxs 的滑动距离一致 */
 .swipe-act {
-  width: 140rpx;
+  width: 84px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -115,7 +116,10 @@ page {
   transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.line.done {
+/* 只淡化内容：整行半透明会把底下的滑动按钮透出来 */
+.line.done > .check,
+.line.done > .grow,
+.line.done > .stepper {
   opacity: 0.72;
 }
 
@@ -228,8 +232,7 @@ page {
   .list { padding: 14px 18px 0; }
   .shop-group { padding: 14px 16px; border-radius: 16px; margin-bottom: 12px; }
   .group-name { font-size: 15px; margin-bottom: 8px; }
-  /* 两个按钮合计 168px，与 swipe.wxs 的滑动距离一致 */
-  .swipe-act { width: 84px; font-size: 13px; }
+  .swipe-act { font-size: 13px; }
   .line { padding: 9px 0; }
   .check { width: 26px; height: 26px; padding: 0; margin-right: 10px; font-size: 14px; border-width: 2px; }
   .line-name { font-size: 15px; }

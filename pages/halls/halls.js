@@ -147,9 +147,10 @@ Page({
   onHide() {
     this.unsubscribe();
     this.stopSpin();
-    motion.clearTimer(this, '_rankExitTimer');
-    motion.clearTimer(this, '_rndExitTimer');
-    motion.clearTimer(this, '_pendingExitTimer');
+    if (this.data.rnd.step === 'spinning') this.setData({ 'rnd.step': 'pick' });
+    motion.finishExit(this, '_rankExitTimer');
+    motion.finishExit(this, '_rndExitTimer');
+    motion.finishExit(this, '_pendingExitTimer');
   },
   onUnload() {
     this.unsubscribe();
@@ -227,8 +228,11 @@ Page({
       floorId,
       shops,
       status: app.globalData.status,
-      conflict: app.globalData.conflict
+      conflict: app.globalData.conflict,
+      noGlass: !!app.globalData.noGlass
     });
+    const bar = typeof this.getTabBar === 'function' ? this.getTabBar() : null;
+    if (bar && bar.syncGlass) bar.syncGlass();
     shops.forEach((s, i) => {
       if (s.imageId && !store.localImage('shops', s.id)) {
         imagesUtil.resolve('shops', { id: s.id, imageId: s.imageId }).then((p) => {

@@ -10,6 +10,7 @@ Page({
     groups: [],
     count: 0,
     doneCount: 0,
+    swipeSeq: 0,
     cartSplit: false,
     layoutBp: 'phone',
     windowWidth: 375
@@ -59,9 +60,7 @@ Page({
     this.refresh();
     this.unsubscribe();
     this._unsub = getApp().subscribe(() => this.refresh(true));
-    if (typeof this.getTabBar === 'function' && this.getTabBar() && this.getTabBar().syncCart) {
-      this.getTabBar().syncCart();
-    }
+    this.syncBadge();
   },
 
   onHide() { this.unsubscribe(); },
@@ -115,6 +114,12 @@ Page({
     const count = d.cart.reduce((s, l) => s + l.quantity, 0);
     const doneCount = d.cart.filter((l) => l.done).reduce((s, l) => s + l.quantity, 0);
     this.setData({ groups, count, doneCount });
+    this.syncBadge();
+  },
+
+  syncBadge() {
+    const bar = typeof this.getTabBar === 'function' ? this.getTabBar() : null;
+    if (bar && bar.syncCart) bar.syncCart();
   },
 
   adjust(e) {
@@ -155,9 +160,8 @@ Page({
     wx.switchTab({ url: '/pages/halls/halls' });
   },
 
-  onSwipeEnd() {},
-
   swipeEat(e) {
+    this.setData({ swipeSeq: this.data.swipeSeq + 1 });
     const { dishid, note, size } = e.currentTarget.dataset;
     const line = store.load().cart.find((l) =>
       l.dishId === Number(dishid) && (l.note || '') === (note || '') && (l.size || '') === (size || ''));

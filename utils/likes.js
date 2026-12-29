@@ -172,7 +172,8 @@ function displayData() {
   if (_displayCache && _displayRev === _revision) return cloneCounts(_displayCache);
   const cached = cachedSummary();
   const data = cloneCounts(cached && cached.data);
-  const included = (cached && cached.included) || {};
+  /* 昨天的票已经算进总数，跨天后不能当成「今天取消了」扣掉 */
+  const included = (cached && cached.day === today() && cached.included) || {};
   const mine = myVotes();
   const pending = pendingMap();
   const keys = {};
@@ -308,7 +309,7 @@ function restoreBatch(batch) {
 
 function markIncluded(batch) {
   const cached = cachedSummary();
-  if (!cached || !cached.data) return;
+  if (!cached || !cached.data || cached.day !== today()) return;
   const included = Object.assign({}, cached.included || {});
   const data = cloneCounts(cached.data);
   Object.keys(batch).forEach((k) => {

@@ -199,6 +199,7 @@
 
 .mark-mini.fav { background: #F6EBD3; color: #8A5A12; }
 .mark-mini.ban { background: #F6EEEE; color: #A15A52; }
+.mark-mini.del { color: #B64035; }
 
 /* style v2 给未声明 size 的 button 固定 184px 宽并水平居中，选择器优先级压不过，只能 !important */
 .share-mini {

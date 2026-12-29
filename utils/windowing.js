@@ -38,6 +38,7 @@ function chunkList(list, size) {
   return chunks;
 }
 
+/** 屏幕内的段及其前后各一段展开。暂时没有任何段上报可见时保持原样，不能把正在看的内容收掉。 */
 function applyVisibility(chunks, visibleIndexes) {
   const list = Array.isArray(chunks) ? chunks : [];
   const vis = {};
@@ -48,11 +49,14 @@ function applyVisibility(chunks, visibleIndexes) {
     vis[n - 1] = true;
     vis[n + 1] = true;
   });
-  const hasVis = Object.keys(vis).length > 0;
-  return list.map((chunk, i) => {
-    const visible = hasVis ? !!vis[i] : i < 3;
-    return Object.assign({}, chunk, { visible: visible });
-  });
+  if (!Object.keys(vis).length) return list.slice();
+  return list.map((chunk, i) => Object.assign({}, chunk, { visible: !!vis[i] }));
+}
+
+/** 加载更多会重新分段：已有的段沿用原来的展开状态，新出现的段先展开，等观察器上报后再收。 */
+function carryVisibility(chunks, prev) {
+  const old = Array.isArray(prev) ? prev : [];
+  return chunks.map((chunk, i) => Object.assign({}, chunk, { visible: old[i] ? old[i].visible : true }));
 }
 
 function flattenVisible(chunks) {
@@ -73,5 +77,6 @@ module.exports = {
   shouldWindow,
   chunkList,
   applyVisibility,
+  carryVisibility,
   flattenVisible
 };

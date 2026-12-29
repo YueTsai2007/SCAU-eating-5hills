@@ -7,6 +7,7 @@ const highlight = require('../../utils/highlight');
 const recentUtil = require('../../utils/recent');
 const windowing = require('../../utils/windowing');
 const layout = require('../../utils/layout');
+const likes = require('../../utils/likes');
 
 Page({
   data: {
@@ -71,6 +72,15 @@ Page({
       recentSearches: store.getPrefs().recentSearches || []
     });
     if (priceBand || tag) this.doSearch('');
+    this.loadVotes();
+  },
+
+  /* 「性价比高」要排除踩多于赞的菜；计数到得晚时，只在还停留在食堂列表时重算 */
+  loadVotes() {
+    likes.all().then((votes) => {
+      this._votes = votes;
+      if (this.data.tag === 'value' && this.data.searchStep === 'halls' && !this.data.searching) this.doSearch(this.data.kw);
+    });
   },
 
   onShow() {
@@ -107,6 +117,19 @@ Page({
     }
     if (!this.data.searching) this.setData({ searching: true });
     this._searchTimer = setTimeout(() => this.doSearch(kw), this.SEARCH_DELAY);
+  },
+
+  /* 只在确认搜索、点进结果或点历史词时记录，避免把打字途中的半截词存进最近搜索 */
+  onConfirm(e) {
+    const kw = ((e.detail && e.detail.value) || '').trim();
+    if (!kw) return;
+    if (this._searchTimer) {
+      clearTimeout(this._searchTimer);
+      this._searchTimer = null;
+    }
+    this.setData({ kw });
+    this.doSearch(kw);
+    this.rememberSearch(kw);
   },
 
   currentFilters() {
@@ -155,7 +178,8 @@ Page({
     const filtered = filters.filterSearchRows(
       found.results.map((item) => Object.assign({}, item, { dish: idx.dishById[item.dishId] })),
       idx.shopById,
-      this.currentFilters()
+      this.currentFilters(),
+      this._votes
     ).map((item) => {
       const next = Object.assign({}, item);
       delete next.dish;
@@ -183,7 +207,6 @@ Page({
     });
     this._allResults = this.decorateList(filtered);
     this._hallResults = [];
-    if (kw) this.rememberSearch(kw);
     this.disconnectWindow();
     this.setData({
       searchStep: 'halls',
@@ -221,6 +244,7 @@ Page({
     const hallId = Number((e.detail && (e.detail.hallId || e.detail.id)) || e.currentTarget.dataset.hallId) || 0;
     const hall = this.data.searchHalls.find((h) => h.hallId === hallId);
     if (!hall) return;
+    this.rememberSearch(this.data.kw);
     this._hallResults = (this._allResults || []).filter((x) => x.hallId === hallId);
     const first = this._hallResults.slice(0, this.SEARCH_PAGE);
     this.setData({
@@ -253,7 +277,9 @@ Page({
 
   applyRendered(results, hasMore) {
     const windowed = windowing.shouldWindow(results.length);
-    const chunks = windowed ? this.sizeChunks(windowing.chunkList(results, windowing.CHUNK_SIZE)) : [];
+    const chunks = windowed
+      ? this.sizeChunks(windowing.carryVisibility(windowing.chunkList(results, windowing.CHUNK_SIZE), this.data.chunks))
+      : [];
     this.setData({ results, hasMore, windowed, chunks, loadingMore: false }, () => {
       if (windowed) this.bindWindow();
       else this.disconnectWindow();
@@ -263,8 +289,9 @@ Page({
   bindWindow() {
     this.disconnectWindow();
     if (!wx.createIntersectionObserver) return;
-    const ob = wx.createIntersectionObserver(this, { observeAll: true, thresholds: [0.01] });
-    ob.relativeTo('.search-body').observe('.chunk-sentinel', (res) => {
+    /* 观察整段而不是段首：一段有几屏高，看到中间时段首早已滚出屏幕。段很高，阈值要足够小 */
+    const ob = wx.createIntersectionObserver(this, { observeAll: true, thresholds: [0, 0.001, 0.01] });
+    ob.relativeTo('.search-body', { top: 300, bottom: 300 }).observe('.chunk', (res) => {
       if (!res) return;
       const idx = Number(res.dataset && res.dataset.index);
       if (!isFinite(idx)) return;
@@ -272,8 +299,11 @@ Page({
       if (res.intersectionRatio > 0) this._visibleChunks[idx] = true;
       else delete this._visibleChunks[idx];
       const visible = Object.keys(this._visibleChunks).map((k) => Number(k));
-      const chunks = windowing.applyVisibility(this.data.chunks, visible);
-      this.setData({ chunks });
+      const patch = {};
+      windowing.applyVisibility(this.data.chunks, visible).forEach((c, i) => {
+        if (c.visible !== this.data.chunks[i].visible) patch['chunks[' + i + '].visible'] = c.visible;
+      });
+      if (Object.keys(patch).length) this.setData(patch);
     });
     this._windowOb = ob;
   },
@@ -341,6 +371,7 @@ Page({
     const kw = e.currentTarget.dataset.kw || '';
     this.setData({ kw, focus: false });
     this.doSearch(kw);
+    this.rememberSearch(kw);
   },
 
   relaxFilters() {
